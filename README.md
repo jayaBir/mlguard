@@ -9,8 +9,21 @@ later governance and operations workflows a traceable starting point.
 ## Current status
 
 Phase 1 delivers an installable training package, a CLI, a logistic regression
-baseline, local artifacts, and automated tests. The remaining eight phases are
-planned in the [roadmap](docs/roadmap.md).
+baseline, local artifacts, and automated tests. Phase 2 adds local MLflow
+tracking, registry versions, policy evaluation, explicit champion promotion,
+rollback, and a persistent audit trail. The remaining phases are planned in
+the [roadmap](docs/roadmap.md).
+
+Install the optional Phase 2 dependencies from the pinned constraints file:
+
+```bash
+python -m pip install -c constraints-governance.txt -e ".[dev,governance]"
+python scripts/demo_governance.py
+```
+
+The demonstration creates an isolated MLflow server and registry. See
+[model governance](docs/model_governance.md) for the persistent service,
+candidate commands, evaluation boundaries, and operational limitations.
 
 ## Architecture and stack
 

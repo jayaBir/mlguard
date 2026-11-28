@@ -18,6 +18,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest==9.1.0", "ruff==0.15.12"]
+governance = ["mlflow==3.18.0", "skops==0.16.0"]
 
 [project.scripts]
 mlguard = "mlguard.cli:main"
