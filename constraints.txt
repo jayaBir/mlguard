@@ -1,0 +1,13 @@
+# Transitive runtime and development dependencies for CPython 3.13 and 3.14.
+colorama==0.4.6
+iniconfig==2.3.0
+narwhals==2.29.0
+packaging==26.2
+pluggy==1.6.0
+Pygments==2.20.0
+python-dateutil==2.9.0.post0
+pytz==2026.2
+scipy==1.17.1
+six==1.17.0
+threadpoolctl==3.6.0
+tzdata==2026.2
