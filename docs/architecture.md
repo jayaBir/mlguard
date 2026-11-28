@@ -35,8 +35,8 @@ The model file contains both fitted steps and expects a DataFrame with the featu
 - A single stratified holdout keeps the baseline easy to inspect. Metric values reflect that partition and can vary with the seed, dataset, platform, and numeric libraries.
 - Filesystem storage keeps the workflow local. It provides per-run records and complete-directory publication, with no shared tracking service.
 
-## Phase 2 evaluation boundaries
+## Phase 2 tracking and governance
 
 Phase 1 uses a development baseline with a single reported holdout. Because its scores have already been inspected, it cannot serve as a fresh independent final test for later candidates.
 
-Before developing candidates in Phase 2, fix the split assignments and record the dataset fingerprint, seed, and row identifiers for each partition. Fit preprocessing and candidate models on training rows. Use a separate validation partition or cross-validation within the development data for comparisons, tuning, and promotion criteria. Freeze the selected model, thresholds, and criteria before an independent final evaluation. Keep those final labels and results out of candidate iteration. If the already-inspected baseline data cannot provide a genuinely untouched partition, use a new independent test set before reporting an independent final result.
+Tracked candidates use the shared pipeline with a fingerprinted development split and a separate MLflow model package. The evaluator reproduces cohort membership and scores verified model artifacts. SQLite stores MLflow registry metadata and, in a separate database, governance decisions and audit events. Explicit promotion and rollback manage the champion alias. An independent final evaluation remains pending until there is an untouched cohort and a frozen selection. See [model governance](model_governance.md) for the lifecycle, diagrams, and trust boundary.

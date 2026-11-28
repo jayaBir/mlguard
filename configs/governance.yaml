@@ -1,0 +1,41 @@
+id: mlguard-development
+version: "1.0"
+minimum:
+  accuracy: 0.90
+  precision: 0.85
+  recall: 0.90
+  f1: 0.90
+  roc_auc: 0.95
+maximum_regression:
+  f1: 0.02
+  recall: 0.02
+data_quality:
+  required_checks:
+    - non_empty
+    - expected_columns
+    - unexpected_columns
+    - unique_feature_names
+    - numeric_types
+    - missing_values
+    - infinite_values
+    - duplicate_records
+    - target_labels
+    - row_count_match
+    - row_alignment
+    - minimum_rows
+    - minimum_class_count
+  min_class_count: 2
+schema:
+  required_checks: [feature_contract, signature, predictions, probabilities, labels]
+integrity:
+  required_files: [metrics.json, data_validation.json, dataset_metadata.json, model_metadata.json, config_snapshot.yaml, split_manifest.json, model/MLmodel]
+provenance:
+  required_fields: [run_id, mlflow_run_id, git_commit_sha, git_branch, git_dirty, training_timestamp_utc, python_version, scikit_learn_version, mlflow_version, numpy_version, pandas_version, skops_version]
+  allow_dirty: true
+compatibility:
+  required_fields: [dataset_fingerprint, split_fingerprint, protocol, positive_label]
+initial_champion:
+  allow_bootstrap: true
+rollback:
+  require_same_policy: true
+decision_max_age_seconds: 3600

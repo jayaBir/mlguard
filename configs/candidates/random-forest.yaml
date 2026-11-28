@@ -1,0 +1,18 @@
+random_seed: 42
+dataset_name: wisconsin_diagnostic_breast_cancer
+test_size: 0.2
+validation:
+  allow_unexpected_columns: false
+  duplicate_policy: error
+  min_rows: 50
+  min_class_count: 2
+model:
+  type: random_forest
+  hyperparameters:
+    n_estimators: 150
+    max_depth: null
+    min_samples_leaf: 1
+evaluation:
+  positive_label: 0
+logging_level: INFO
+artifact_dir: artifacts

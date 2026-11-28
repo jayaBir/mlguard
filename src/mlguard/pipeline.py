@@ -3,12 +3,13 @@
 import json
 import logging
 import platform
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import sleep
 from uuid import uuid4
 
 import joblib
@@ -17,6 +18,7 @@ import yaml
 from sklearn.pipeline import Pipeline
 
 from mlguard.config import Config
+from mlguard.data.cohort import development_split
 from mlguard.data.ingestion import FEATURE_NAMES, TARGET_LABELS, load_dataset
 from mlguard.data.preprocessing import split_dataset
 from mlguard.data.validation import ValidationReport, validate_dataset
@@ -68,6 +70,7 @@ def _write_artifacts(
     model_metadata: dict[str, object],
     documents: dict[str, object],
     config: Config,
+    capture: Callable[[Path], None] | None = None,
 ) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
     destination = directory / run_id
@@ -86,20 +89,39 @@ def _write_artifacts(
             yaml.safe_dump(asdict(config), sort_keys=False),
             encoding="utf-8",
         )
+        if capture is not None:
+            capture(staging)
         if destination.exists() or destination.is_symlink():
             raise FileExistsError(f"Run directory already exists: {destination}")
         # A concurrently published run is non-empty, so rename cannot replace it.
-        staging.rename(destination)
+        for delay in (0.05, 0.15, 0.4, 1.0, None):
+            try:
+                staging.rename(destination)
+                break
+            except PermissionError as exc:
+                if (
+                    delay is None
+                    or getattr(exc, "winerror", None) not in (5, 32)
+                    or destination.exists()
+                ):
+                    raise
+                # A file scanner may briefly hold a newly written file open on Windows.
+                sleep(delay)
     return destination
 
 
-def run_training(config: Config) -> RunResult:
+def run_training(
+    config: Config,
+    *,
+    candidate_capture: Callable[[Path, Pipeline], None] | None = None,
+) -> RunResult:
     """Train, evaluate, and publish a unique baseline run from validated configuration."""
     started = datetime.now(UTC)
     run_id = f"{started:%Y%m%dT%H%M%S%fZ}-{uuid4().hex}"
     context = {"stage": "pipeline", "run_id": run_id}
     LOGGER.info("Started training run", extra=context)
     provenance = collect_git_provenance(Path(__file__))
+    manifest = None
 
     with _stage("ingestion", run_id) as logger:
         dataset = load_dataset(config.dataset_name)
@@ -123,12 +145,23 @@ def run_training(config: Config) -> RunResult:
             raise DataValidationError(validation)
         features = dataset.features.loc[:, list(FEATURE_NAMES)]
     with _stage("split", run_id) as logger:
-        split = split_dataset(
-            features,
-            dataset.target,
-            test_size=config.test_size,
-            seed=config.random_seed,
-        )
+        if candidate_capture is None:
+            split = split_dataset(
+                features,
+                dataset.target,
+                test_size=config.test_size,
+                seed=config.random_seed,
+            )
+        else:
+            if config.evaluation.positive_label != 0:
+                raise ValueError("Development evaluation requires positive label 0")
+            split, manifest = development_split(
+                features,
+                dataset.target,
+                ratio=config.test_size,
+                seed=config.random_seed,
+                dataset_fingerprint=str(dataset.metadata["fingerprint"]),
+            )
         logger.info(
             "Partitioned %d training and %d test rows",
             len(split.train_target),
@@ -175,17 +208,27 @@ def run_training(config: Config) -> RunResult:
             "training_rows": len(split.train_target),
             "test_rows": len(split.test_target),
         }
+        documents: dict[str, object] = {
+            "metrics.json": metrics,
+            "data_validation.json": asdict(validation),
+            "dataset_metadata.json": dataset.metadata,
+        }
+        if manifest is not None:
+            documents["split_manifest.json"] = manifest
+            metadata["split_fingerprint"] = manifest["split_fingerprint"]
+
+        def capture(path: Path) -> None:
+            if candidate_capture is not None:
+                candidate_capture(path, model)
+
         destination = _write_artifacts(
             directory,
             run_id,
             model,
             metadata,
-            {
-                "metrics.json": metrics,
-                "data_validation.json": asdict(validation),
-                "dataset_metadata.json": dataset.metadata,
-            },
+            documents,
             config,
+            capture,
         )
     LOGGER.info("Completed training run. Artifacts: %s", destination, extra=context)
     return RunResult(run_id, destination, metrics)

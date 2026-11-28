@@ -9,7 +9,16 @@ import yaml
 
 DATASET_NAME = "wisconsin_diagnostic_breast_cancer"
 MODEL_TYPE = "logistic_regression"
+RANDOM_FOREST = "random_forest"
+DUMMY = "dummy"
 LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
+
+
+def skops_trusted_types(model_type: str) -> list[str]:
+    """Return the fixed Skops exception for locally trained and verified forests."""
+    if model_type == RANDOM_FOREST:
+        return ["sklearn.tree._tree.Tree"]
+    return []
 
 
 class ConfigError(ValueError):
@@ -99,6 +108,53 @@ def _positive_number(value: Any) -> bool:
         return False
 
 
+def _model_config(value: Any) -> ModelConfig:
+    model = _section(value, "model", "type hyperparameters")
+    model_type = model["type"]
+    _require(
+        model_type in (MODEL_TYPE, RANDOM_FOREST, DUMMY),
+        "model.type",
+        "a supported estimator",
+    )
+    path = "model.hyperparameters"
+    if model_type == RANDOM_FOREST:
+        params = _section(
+            model["hyperparameters"], path, "n_estimators max_depth min_samples_leaf"
+        )
+        for field in ("n_estimators", "min_samples_leaf"):
+            _require(_integer(params[field], 1), f"{path}.{field}", "an integer >= 1")
+        _require(
+            params["max_depth"] is None or _integer(params["max_depth"], 1),
+            f"{path}.max_depth",
+            "null or an integer >= 1",
+        )
+    elif model_type == DUMMY:
+        params = _section(model["hyperparameters"], path, "strategy")
+        _require(
+            params["strategy"] in ("most_frequent", "prior", "stratified", "uniform"),
+            f"{path}.strategy",
+            "most_frequent, prior, stratified, or uniform",
+        )
+    else:
+        params = _section(
+            model["hyperparameters"], path, "C solver max_iter tol class_weight"
+        )
+        for field in ("C", "tol"):
+            _require(_positive_number(params[field]), f"{path}.{field}", "positive")
+        _require(_integer(params["max_iter"], 1), f"{path}.max_iter", "an integer >= 1")
+        _require(
+            params["solver"] in ("lbfgs", "liblinear", "newton-cg"),
+            f"{path}.solver",
+            "lbfgs, liblinear, or newton-cg",
+        )
+        _require(
+            params["class_weight"] in (None, "balanced"),
+            f"{path}.class_weight",
+            "null or balanced",
+        )
+    return ModelConfig(model_type, params)
+
+
 def load_config(path: Path) -> Config:
     """Read a strict YAML schema and reject unsupported or missing settings."""
     try:
@@ -116,12 +172,7 @@ def load_config(path: Path) -> Config:
         "validation",
         "allow_unexpected_columns duplicate_policy min_rows min_class_count",
     )
-    model = _section(root["model"], "model", "type hyperparameters")
-    params = _section(
-        model["hyperparameters"],
-        "model.hyperparameters",
-        "C solver max_iter tol class_weight",
-    )
+    model = _model_config(root["model"])
     evaluation = _section(root["evaluation"], "evaluation", "positive_label")
     seed, ratio = root["random_seed"], root["test_size"]
 
@@ -146,28 +197,6 @@ def load_config(path: Path) -> Config:
         _require(
             _integer(validation[field], 2), f"validation.{field}", "an integer >= 2"
         )
-    _require(model["type"] == MODEL_TYPE, "model.type", MODEL_TYPE)
-    for field in ("C", "tol"):
-        _require(
-            _positive_number(params[field]),
-            f"model.hyperparameters.{field}",
-            "positive",
-        )
-    _require(
-        _integer(params["max_iter"], 1),
-        "model.hyperparameters.max_iter",
-        "an integer >= 1",
-    )
-    _require(
-        params["solver"] in ("lbfgs", "liblinear", "newton-cg"),
-        "model.hyperparameters.solver",
-        "lbfgs, liblinear, or newton-cg",
-    )
-    _require(
-        params["class_weight"] in (None, "balanced"),
-        "model.hyperparameters.class_weight",
-        "null or balanced",
-    )
     _require(
         _integer(evaluation["positive_label"], 0, 1),
         "evaluation.positive_label",
@@ -192,7 +221,7 @@ def load_config(path: Path) -> Config:
         root["dataset_name"],
         ratio,
         ValidationConfig(**validation),
-        ModelConfig(model["type"], params),
+        model,
         EvaluationConfig(**evaluation),
         level,
         directory,

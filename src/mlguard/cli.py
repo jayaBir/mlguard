@@ -5,6 +5,7 @@ import logging
 from pathlib import Path
 
 from mlguard.config import ConfigError, load_config
+from mlguard.governance.commands import add_commands, execute
 from mlguard.logging_utils import configure_logging
 from mlguard.pipeline import PipelineError, run_training
 
@@ -19,7 +20,11 @@ def main(argv: list[str] | None = None) -> int:
     train.add_argument(
         "--config", type=Path, required=True, help="Path to the training YAML"
     )
+    add_commands(commands)
     args = parser.parse_args(argv)
+    if args.command != "train":
+        with configure_logging():
+            return execute(args)
 
     try:
         config = load_config(args.config)
