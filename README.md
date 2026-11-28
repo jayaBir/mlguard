@@ -1,2 +1,116 @@
 # mlguard
 Failure-aware ML deployment, governance, observability and reliability platform.
+
+MLGuard is a local-first portfolio project for ML platform engineering. Phase 1
+builds a reproducible baseline with validation before training, a held-out
+evaluation, and per-run provenance. The model and its supporting records give
+later governance and operations workflows a traceable starting point.
+
+## Current status
+
+Phase 1 delivers an installable training package, a CLI, a logistic regression
+baseline, local artifacts, and automated tests. The remaining eight phases are
+planned in the [roadmap](docs/roadmap.md).
+
+## Architecture and stack
+
+The CLI loads and validates YAML, then runs ingestion, data validation,
+stratified splitting, training, held-out evaluation, and artifact publication.
+The saved scikit-learn Pipeline combines the fitted StandardScaler and
+LogisticRegression estimator. See the [architecture](docs/architecture.md)
+for the component boundaries and reproducibility strategy.
+
+The runtime uses Python 3.13 or 3.14, NumPy, Pandas, scikit-learn, Joblib, and PyYAML.
+Pytest and Ruff are development dependencies.
+
+| Path | Purpose |
+| --- | --- |
+| `configs/baseline.yaml` | Baseline settings for data, validation, splitting, training, evaluation, logging, and artifact output. |
+| `src/mlguard/` | Installable package with separate data and model modules, orchestration, and CLI. |
+| `tests/` | Offline unit and integration tests. |
+| `artifacts/` | Local run output and a tracked directory placeholder. |
+| `docs/` | Architecture and nine-phase roadmap. |
+| `pyproject.toml`, `constraints.txt` | Package metadata, tools, and exact dependency versions. |
+
+## Install and run
+
+Use CPython 3.13 (the primary runtime) or 3.14 from the repository root.
+The pinned dependencies resolve to Windows x64 wheels for Python 3.12.
+Project support for 3.12 is pending an execution test. Windows is verified
+and Linux execution is pending. The commands use the virtual
+environment's Python directly and require no shell activation. Installing
+dependencies normally requires a package index. Training and tests use bundled
+data and run offline after installation.
+
+### Windows PowerShell
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python -m pip install -c constraints.txt -e ".[dev]"
+.\.venv\Scripts\python -m mlguard.cli train --config configs/baseline.yaml
+.\.venv\Scripts\python -m pytest
+.\.venv\Scripts\python -m ruff check .
+```
+
+### Linux
+
+```bash
+python3.13 -m venv .venv
+.venv/bin/python -m pip install -c constraints.txt -e '.[dev]'
+.venv/bin/python -m mlguard.cli train --config configs/baseline.yaml
+.venv/bin/python -m pytest
+.venv/bin/python -m ruff check .
+```
+
+Use `-e .` in place of the development extra for a runtime-only install.
+With the virtual environment active, the equivalent training command is
+`mlguard train --config configs/baseline.yaml`.
+
+## Dataset and evaluation
+
+The Wisconsin Diagnostic Breast Cancer dataset is bundled with scikit-learn.
+It contains 569 observations and 30 numeric features derived from images of
+fine needle aspirates. Label `0` represents malignant (212 rows) and label
+`1` represents benign (357 rows). The baseline treats malignant as positive
+and orders confusion matrix rows and columns as malignant, benign.
+Rows are actual labels and columns are predictions. ROC-AUC uses the
+probability assigned to the configured positive label.
+
+The feature groups follow scikit-learn's names and order. For each measurement,
+`mean <feature>` is the mean, `<feature> error` is the standard error, and
+`worst <feature>` is the mean of the three largest values in the image.
+
+| Measurement | Definition |
+| --- | --- |
+| Radius | Average distance from the center to the contour. |
+| Texture | Standard deviation of grayscale intensity. |
+| Perimeter | Length of the nucleus boundary. |
+| Area | Area enclosed by the boundary. |
+| Smoothness | Local variation in radius lengths. |
+| Compactness | Squared perimeter divided by area, minus one. |
+| Concavity | Severity of inward portions of the contour. |
+| Concave points | Count of inward portions of the contour. |
+| Symmetry | Symmetry of the nucleus shape. |
+| Fractal dimension | Contour complexity measured by a coastline approximation, minus one. |
+
+This dataset and the trained model are for demonstrating ML engineering and
+reliability concepts. They must never be used for clinical decisions.
+
+## Run artifacts
+
+Each successful command prints its unique directory under `artifacts/` by
+default. Generated runs are ignored by Git.
+
+| File | Contents |
+| --- | --- |
+| `model.joblib` | Fitted scaling and classification pipeline. |
+| `metrics.json` | Accuracy, precision, recall, F1, ROC-AUC, confusion matrix, and classification report. |
+| `data_validation.json` | Validation status, individual checks, warnings, errors, and dataset statistics. |
+| `dataset_metadata.json` | Dataset shape, feature names, label mapping, class counts, and SHA-256 fingerprint. |
+| `model_metadata.json` | Run ID, UTC training time, model settings, seed, feature schema, dependency versions, Git provenance when available, model SHA-256, and metrics reference. |
+| `config_snapshot.yaml` | Effective settings used for training. |
+
+A dirty checkout can contain changes absent from the recorded commit. Verify
+model files against their recorded SHA-256 before loading them from a trusted
+source. See the [architecture notes](docs/architecture.md) for verification
+and Joblib trust requirements.
