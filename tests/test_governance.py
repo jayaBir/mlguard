@@ -171,6 +171,33 @@ def test_comparison_and_provenance_policy():
     )
     assert gates.provenance(observed, {}, policy).status == "PASS"
     assert gates.provenance(observed, {}, strict).status == "FAIL"
+    assert (
+        gates.provenance({**observed, "git_dirty": None}, {}, policy).status == "FAIL"
+    )
+    assert (
+        gates.provenance(
+            {**observed, "git_dirty": False, "image_build": {"dirty": "false"}},
+            {},
+            policy,
+        ).status
+        == "FAIL"
+    )
+    clean = {
+        **observed,
+        "git_dirty": False,
+        "source_provenance": "verified_committed_source",
+    }
+    assert gates.provenance(clean, {}, policy).status == "FAIL"
+    clean["image_build"] = {
+        "method": "git_archive_verified_v1",
+        "commit": "a" * 40,
+        "branch": "example",
+        "tree": "b" * 40,
+        "archive_sha256": "c" * 64,
+        "context_sha256": "d" * 64,
+        "file_count": 42,
+    }
+    assert gates.provenance(clean, {}, strict).status == "PASS"
 
 
 def test_schema_mismatch_fails():

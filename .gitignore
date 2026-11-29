@@ -226,6 +226,7 @@ __marimo__/
 /artifacts/*
 !/artifacts/.gitkeep
 /.mlguard/
+/.mlguard-source.json
 .env.*
 !.env.example
 *.sqlite*

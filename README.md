@@ -37,6 +37,19 @@ python scripts/demo_serving.py
 The [serving guide](docs/model_serving.md) covers the API contract, Docker build,
 explicit champion bootstrap, Compose persistence and cleanup.
 
+For a fresh governance-controlled Compose deployment, build the exact committed
+source first:
+
+```sh
+python scripts/build_images.py --revision HEAD
+docker compose up -d --no-build --wait
+docker compose run --rm --entrypoint python operator scripts/bootstrap_champion.py --initialize --actor operator --reason "Initialize fresh deployment"
+```
+
+Use `python scripts/demo_compose.py` to build and verify an isolated deployment.
+The opt-in `--development` build uses live files and can report dirty or unknown
+source. Only the committed-source path establishes a clean container build.
+
 ## Architecture and stack
 
 The CLI loads and validates YAML, then runs ingestion, data validation,

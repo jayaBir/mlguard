@@ -205,6 +205,11 @@ def run_training(
             "python_version": platform.python_version(),
             "scikit_learn_version": sklearn.__version__,
             **provenance,
+            **(
+                {"source_provenance": "native_git_checkout"}
+                if provenance["git_commit_sha"]
+                else {}
+            ),
             **build,
             "metrics_file": "metrics.json",
             "training_rows": len(split.train_target),

@@ -5,25 +5,35 @@ import json
 import os
 import subprocess
 import time
-from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
 import httpx
-from build_images import image_dirty, source_state
+from build_images import build_image, source_state
 from demo_governance import available_port
 from demo_serving import require, wait_status
 
 from mlguard.data.ingestion import FEATURE_NAMES
+from mlguard.governance.evaluator import REQUIRED_GATES
+from mlguard.provenance import COMMITTED_SOURCE, valid_committed_evidence
 
 
-def predict(http: httpx.Client) -> dict:
+def predict(http: httpx.Client, *, batch: bool = False) -> dict:
+    observation = dict.fromkeys(FEATURE_NAMES, 0.0)
+    route = "/predict/batch" if batch else "/predict"
+    payload = {"observations": [observation, observation]} if batch else observation
     deadline = time.monotonic() + 45
     while time.monotonic() < deadline:
-        response = http.post("/predict", json=dict.fromkeys(FEATURE_NAMES, 0.0))
+        response = http.post(route, json=payload)
         if response.status_code == 200:
             prediction = response.json()
             require(prediction["model_version"] == "1", "Unexpected prediction version")
+            if batch:
+                rows = prediction["predictions"]
+                require(
+                    len(rows) == 2 and all(row["model_version"] == "1" for row in rows),
+                    "Unexpected batch identity",
+                )
             return prediction
         require(response.status_code == 503, f"Prediction failed: {response.text}")
         time.sleep(0.25)
@@ -48,18 +58,14 @@ def main() -> None:
     while mlflow_port == api_port:
         mlflow_port = available_port()
     image = args.image or project + ":runtime"
-    sha, branch, status = source_state()
+    sha, _, _ = source_state()
     env = {
         **os.environ,
         "MLGUARD_API_PORT": str(api_port),
         "MLFLOW_PORT": str(mlflow_port),
         "MLGUARD_IMAGE": image,
-        "SOURCE_COMMIT": sha,
-        "SOURCE_BRANCH": branch,
-        "SOURCE_DIRTY": image_dirty(status),
-        "IMAGE_CREATED": datetime.now(UTC).isoformat(),
     }
-    summary = {"project": project, "image": image, "source": env["SOURCE_COMMIT"]}
+    summary = {"project": project, "image": image, "source": sha}
 
     def compose(*parts: str, capture: bool = False) -> str:
         result = subprocess.run(
@@ -92,7 +98,7 @@ def main() -> None:
     try:
         compose("config", "--quiet")
         if args.image is None:
-            compose("build", "mlflow")
+            build_image(image)
         summary["image_info"] = json.loads(
             subprocess.check_output(
                 ["docker", "image", "inspect", image],
@@ -100,6 +106,13 @@ def main() -> None:
                 encoding="utf-8",
             )
         )[0]
+        require(
+            summary["image_info"]["Config"]["Labels"][
+                "org.opencontainers.image.revision"
+            ]
+            == sha,
+            "Image revision does not match the current commit",
+        )
         active = True
         launch()
         with httpx.Client(
@@ -133,7 +146,9 @@ def main() -> None:
                 "Initialize isolated demonstration",
             )
             info = wait_status(http, "/model/info", 200, version="1")
-            summary.update(prediction=predict(http), model=info)
+            summary.update(
+                prediction=predict(http), batch=predict(http, batch=True), model=info
+            )
             metadata = json.loads(
                 compose(
                     "run",
@@ -148,11 +163,12 @@ def main() -> None:
                 )
             )
             require(
-                metadata["git_commit_sha"] == env["SOURCE_COMMIT"]
-                and metadata["git_branch"] == env["SOURCE_BRANCH"]
-                and metadata["git_dirty"]
-                is (True if env["SOURCE_DIRTY"] == "true" else None)
-                and metadata["source_provenance"] == "operator_supplied_image_build",
+                metadata["git_commit_sha"] == sha
+                and metadata["git_dirty"] is False
+                and metadata["source_provenance"] == COMMITTED_SOURCE
+                and valid_committed_evidence(
+                    metadata.get("image_build"), sha, metadata["git_branch"]
+                ),
                 "Training provenance does not match the build context",
             )
             summary["container_provenance"] = {
@@ -167,6 +183,27 @@ def main() -> None:
             }
             before_models = json.loads(run_operator("models"))
             before_audit = json.loads(run_operator("audit"))
+            decision = next(
+                event["decision"]
+                for event in before_audit
+                if event["type"] == "evaluation" and event["version"] == "1"
+            )
+            require(
+                decision["status"] == "ELIGIBLE"
+                and set(decision["gates"]) == set(REQUIRED_GATES)
+                and all(gate["status"] == "PASS" for gate in decision["gates"].values())
+                and {"approval", "promotion"}
+                <= {
+                    event["type"]
+                    for event in before_audit
+                    if event["outcome"] == "SUCCESS" and event["version"] == "1"
+                },
+                "Expected every gate to pass and an audited approval and promotion",
+            )
+            summary.update(
+                gates={key: gate["status"] for key, gate in decision["gates"].items()},
+                policy_fingerprint=decision["policy_fingerprint"],
+            )
             summary["services"] = compose("ps", "--format", "json", capture=True)
             launch("--force-recreate")
             after_info = wait_status(http, "/model/info", 200, version="1")
@@ -183,6 +220,7 @@ def main() -> None:
                 "Audit changed across recreation",
             )
             summary["prediction_after_recreation"] = predict(http)
+            summary["batch_after_recreation"] = predict(http, batch=True)
             summary.update(
                 recreated=True,
                 audit_events=len(before_audit),

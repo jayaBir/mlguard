@@ -12,6 +12,7 @@ from sklearn.pipeline import Pipeline
 from mlguard.config import skops_trusted_types
 from mlguard.data.ingestion import FEATURE_NAMES, TARGET_LABELS
 from mlguard.governance.policy import METRICS, Policy
+from mlguard.provenance import COMMITTED_SOURCE, valid_committed_evidence
 
 
 @dataclass(frozen=True)
@@ -183,6 +184,16 @@ def provenance(metadata: dict, expected: dict, policy: Policy) -> Gate:
         failures.append("Git dirty status is unknown")
     elif metadata["git_dirty"] and not required["allow_dirty"]:
         failures.append("Policy forbids training with a dirty Git checkout")
+    source = metadata.get("source_provenance")
+    if source == COMMITTED_SOURCE:
+        if metadata.get("git_dirty") is not False or not valid_committed_evidence(
+            metadata.get("image_build"),
+            metadata.get("git_commit_sha"),
+            metadata.get("git_branch"),
+        ):
+            failures.append("Invalid committed-source build evidence")
+    elif "image_build" in metadata and metadata.get("git_dirty") is False:
+        failures.append("Operator image metadata cannot establish clean source")
     try:
         timestamp = datetime.fromisoformat(metadata["training_timestamp_utc"])
         if timestamp.utcoffset() is None or timestamp.utcoffset().total_seconds() != 0:

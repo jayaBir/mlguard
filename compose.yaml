@@ -1,12 +1,3 @@
-x-build: &build
-  context: .
-  target: final
-  args:
-    SOURCE_COMMIT: ${SOURCE_COMMIT:-}
-    SOURCE_BRANCH: ${SOURCE_BRANCH:-}
-    SOURCE_DIRTY: ${SOURCE_DIRTY:-unknown}
-    IMAGE_CREATED: ${IMAGE_CREATED:-}
-
 x-operator-env: &operator-env
   MLFLOW_TRACKING_URI: http://mlflow:5000
   MLGUARD_TRUST_COMPOSE: "1"
@@ -18,7 +9,6 @@ x-operator-env: &operator-env
 
 services:
   mlflow:
-    build: *build
     image: ${MLGUARD_IMAGE:-mlguard-local:phase3}
     entrypoint: ["python", "-m", "mlflow", "server"]
     environment:
@@ -34,7 +24,6 @@ services:
       timeout: 4s
       retries: 20
   api:
-    build: *build
     image: ${MLGUARD_IMAGE:-mlguard-local:phase3}
     environment:
       MLGUARD_SERVING_HOST: 0.0.0.0
@@ -56,7 +45,6 @@ services:
       retries: 12
   operator:
     profiles: [operator]
-    build: *build
     image: ${MLGUARD_IMAGE:-mlguard-local:phase3}
     entrypoint: ["python", "-m", "mlguard.cli"]
     environment: *operator-env
