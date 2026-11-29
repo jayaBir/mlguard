@@ -41,6 +41,7 @@ def start_server(state: Path, port: int) -> subprocess.Popen:
         **os.environ,
         "MLFLOW_DISABLE_TELEMETRY": "true",
         "MLFLOW_ENABLE_TELEMETRY": "false",
+        "MLFLOW_SERVER_ENABLE_JOB_EXECUTION": "false",
     }
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     with (state / "server.log").open("ab") as log:

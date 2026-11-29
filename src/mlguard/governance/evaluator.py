@@ -16,7 +16,12 @@ from mlguard.governance.audit import Audit
 from mlguard.governance.policy import METRICS, Policy
 from mlguard.models.evaluation import evaluate_model
 from mlguard.tracking.client import DIGEST_TAG, read_json
-from mlguard.tracking.registry import MODEL, EvidenceError, verified_bundle
+from mlguard.tracking.registry import (
+    MODEL,
+    EvidenceError,
+    registered_candidate,
+    verified_bundle,
+)
 
 
 def _reproduce(root: Path, model) -> tuple[dict, dict]:
@@ -63,21 +68,7 @@ def inspect_candidate(
     client: MlflowClient, version: str, policy: Policy, audit: Audit
 ) -> dict:
     """Resolve exact artifacts and recompute checks and metrics from registered bytes."""
-    candidate = client.get_model_version(MODEL, version)
-    recorded = audit.registration(version)
-    if (
-        recorded is None
-        or candidate.name != MODEL
-        or str(candidate.version) != version
-        or recorded["source"] != candidate.source
-        or recorded["run_id"] != candidate.run_id
-        or client.get_model_version_download_uri(MODEL, version) != candidate.source
-    ):
-        raise EvidenceError("Exact version does not match local registration evidence")
-    seal = audit.training(candidate.run_id)
-    if seal is None or recorded.get("sha256") != seal.get("sha256"):
-        raise EvidenceError("Registration does not match the local training seal")
-    run = client.get_run(candidate.run_id)
+    candidate, run, seal = registered_candidate(client, audit, version)
     with verified_bundle(client, run, seal["sha256"], candidate) as (root, digest):
         required = policy.settings["integrity"]["required_files"]
         missing = [name for name in required if not (root / name).is_file()]

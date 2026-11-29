@@ -40,3 +40,13 @@ The model file contains both fitted steps and expects a DataFrame with the featu
 Phase 1 uses a development baseline with a single reported holdout. Because its scores have already been inspected, it cannot serve as a fresh independent final test for later candidates.
 
 Tracked candidates use the shared pipeline with a fingerprinted development split and a separate MLflow model package. The evaluator reproduces cohort membership and scores verified model artifacts. SQLite stores MLflow registry metadata and, in a separate database, governance decisions and audit events. Explicit promotion and rollback manage the champion alias. An independent final evaluation remains pending until there is an untouched cohort and a frozen selection. See [model governance](model_governance.md) for the lifecycle, diagrams, and trust boundary.
+
+## Phase 3 serving boundary
+
+The API reads the shared audit in SQLite read-only mode. It checks the audited
+champion against the registry, verifies the exact registered bundle and policy,
+and publishes the resulting fitted pipeline as one in-memory snapshot. New
+requests require fresh evidence and use one internally consistent model version.
+The local Compose operator writes governance state, and the API receives a
+read-only mount. See [model serving](model_serving.md) for diagrams and the
+refresh, outage, and concurrency behavior.

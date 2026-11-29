@@ -1,0 +1,76 @@
+x-build: &build
+  context: .
+  target: final
+  args:
+    SOURCE_COMMIT: ${SOURCE_COMMIT:-}
+    SOURCE_BRANCH: ${SOURCE_BRANCH:-}
+    SOURCE_DIRTY: ${SOURCE_DIRTY:-unknown}
+    IMAGE_CREATED: ${IMAGE_CREATED:-}
+
+x-operator-env: &operator-env
+  MLFLOW_TRACKING_URI: http://mlflow:5000
+  MLGUARD_TRUST_COMPOSE: "1"
+  MLGUARD_AUDIT_DB: /state/governance/audit.sqlite
+  MLGUARD_SERVING_TRACKING_URI: http://mlflow:5000
+  MLGUARD_SERVING_ALLOW_COMPOSE: "true"
+  MLGUARD_SERVING_AUDIT_PATH: /state/governance/audit.sqlite
+  MLGUARD_TRAIN_ARTIFACTS: /state/training
+
+services:
+  mlflow:
+    build: *build
+    image: ${MLGUARD_IMAGE:-mlguard-local:phase3}
+    entrypoint: ["python", "-m", "mlflow", "server"]
+    environment:
+      MLFLOW_SERVER_ENABLE_JOB_EXECUTION: "false"
+    command: [--host, 0.0.0.0, --port, "5000", --workers, "1", "--uvicorn-opts=--lifespan off", --allowed-hosts, "mlflow:5000,localhost:*,127.0.0.1:*", --backend-store-uri, sqlite:////state/tracking/tracking.sqlite, --serve-artifacts, --artifacts-destination, /state/tracking/artifacts]
+    volumes: ["tracking:/state/tracking"]
+    ports: ["127.0.0.1:${MLFLOW_PORT:-5000}:5000"]
+    networks: [local]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:5000/health', timeout=2).close()"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+  api:
+    build: *build
+    image: ${MLGUARD_IMAGE:-mlguard-local:phase3}
+    environment:
+      MLGUARD_SERVING_HOST: 0.0.0.0
+      MLGUARD_SERVING_TRACKING_URI: http://mlflow:5000
+      MLGUARD_SERVING_ALLOW_COMPOSE: "true"
+      MLGUARD_SERVING_AUDIT_PATH: /state/governance/audit.sqlite
+      MLGUARD_SERVING_ENVIRONMENT: compose
+    volumes: ["governance:/state/governance:ro"]
+    ports: ["127.0.0.1:${MLGUARD_API_PORT:-8000}:8000"]
+    networks: [local]
+    read_only: true
+    tmpfs: ["/tmp"]
+    restart: unless-stopped
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=2).close()"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+  operator:
+    profiles: [operator]
+    build: *build
+    image: ${MLGUARD_IMAGE:-mlguard-local:phase3}
+    entrypoint: ["python", "-m", "mlguard.cli"]
+    environment: *operator-env
+    volumes: ["governance:/state/governance", "training:/state/training"]
+    networks: [local]
+    depends_on:
+      mlflow:
+        condition: service_healthy
+
+volumes:
+  tracking:
+  governance:
+  training:
+
+networks:
+  local:
+    driver: bridge

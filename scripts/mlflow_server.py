@@ -29,6 +29,8 @@ def server_command(port: int) -> list[str]:
     ]
     if os.name == "nt":
         command.append("--waitress-opts=--threads=4")
+    else:
+        command.append("--gunicorn-opts=--threads=4")
     return command
 
 
@@ -38,7 +40,11 @@ def main() -> int:
     parser.add_argument("--port", type=int, default=5000)
     args = parser.parse_args()
     args.state_dir.mkdir(parents=True, exist_ok=True)
-    env = {**os.environ, "MLFLOW_DISABLE_TELEMETRY": "true"}
+    env = {
+        **os.environ,
+        "MLFLOW_DISABLE_TELEMETRY": "true",
+        "MLFLOW_SERVER_ENABLE_JOB_EXECUTION": "false",
+    }
     try:
         return subprocess.call(server_command(args.port), cwd=args.state_dir, env=env)
     except KeyboardInterrupt:

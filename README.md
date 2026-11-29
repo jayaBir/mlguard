@@ -11,7 +11,9 @@ later governance and operations workflows a traceable starting point.
 Phase 1 delivers an installable training package, a CLI, a logistic regression
 baseline, local artifacts, and automated tests. Phase 2 adds local MLflow
 tracking, registry versions, policy evaluation, explicit champion promotion,
-rollback, and a persistent audit trail. The remaining phases are planned in
+rollback, and a persistent audit trail. Phase 3 adds a governance-aware
+prediction API, controlled bootstrap, and local Docker Compose deployment.
+The remaining phases are planned in
 the [roadmap](docs/roadmap.md).
 
 Install the optional Phase 2 dependencies from the pinned constraints file:
@@ -24,6 +26,16 @@ python scripts/demo_governance.py
 The demonstration creates an isolated MLflow server and registry. See
 [model governance](docs/model_governance.md) for the persistent service,
 candidate commands, evaluation boundaries, and operational limitations.
+
+Install the serving extra to run the isolated native demo.
+
+```sh
+python -m pip install -c constraints-serving.txt -e ".[dev,serving,serving-test]"
+python scripts/demo_serving.py
+```
+
+The [serving guide](docs/model_serving.md) covers the API contract, Docker build,
+explicit champion bootstrap, Compose persistence and cleanup.
 
 ## Architecture and stack
 
@@ -48,12 +60,12 @@ Pytest and Ruff are development dependencies.
 ## Install and run
 
 Use CPython 3.13 (the primary runtime) or 3.14 from the repository root.
-The pinned dependencies resolve to Windows x64 wheels for Python 3.12.
-Project support for 3.12 is pending an execution test. Windows is verified
-and Linux execution is pending. The commands use the virtual
-environment's Python directly and require no shell activation. Installing
-dependencies normally requires a package index. Training and tests use bundled
-data and run offline after installation.
+Phase 3 serving was exercised on Windows with Python 3.13 and 3.14 and in a
+Linux amd64 container with Python 3.13. Both Windows runtimes passed the full
+suite. Python 3.12 is outside the package's supported range.
+The commands use the virtual environment's Python directly. Installing
+dependencies normally requires a package index. Baseline training uses bundled
+data offline, and governance and serving integration tests start local services.
 
 ### Windows PowerShell
 

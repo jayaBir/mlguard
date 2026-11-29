@@ -4,6 +4,7 @@ import argparse
 import json
 import logging
 import os
+from dataclasses import replace
 from pathlib import Path
 
 LOGGER = logging.getLogger("mlguard.governance")
@@ -69,7 +70,10 @@ def execute(args: argparse.Namespace) -> int:
         name = args.command
         audit = Audit(args.audit_db)
         if name == "train-candidate":
-            result = train_candidate(client, load_config(args.config), audit)
+            config = load_config(args.config)
+            if artifact_dir := os.getenv("MLGUARD_TRAIN_ARTIFACTS"):
+                config = replace(config, artifact_dir=artifact_dir)
+            result = train_candidate(client, config, audit)
         else:
             if name == "audit":
                 result = audit.history(args.version)

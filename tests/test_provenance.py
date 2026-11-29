@@ -1,11 +1,38 @@
 """Git provenance is tied to the source checkout and can be partially unavailable."""
 
+import json
 import subprocess
 from pathlib import Path
 
 import pytest
 
-from mlguard.provenance import collect_git_provenance
+from mlguard.provenance import collect_build_provenance, collect_git_provenance
+
+
+@pytest.mark.parametrize(
+    "dirty, expected", [("unknown", None), ("false", None), ("true", True)]
+)
+def test_build_provenance_cannot_attest_clean_status(
+    tmp_path, monkeypatch, dirty, expected
+):
+    source = tmp_path / "build.json"
+    source.write_text(
+        json.dumps(
+            {
+                "commit": "a" * 40,
+                "branch": "demo",
+                "dirty": dirty,
+                "version": "0.1.0",
+                "created": "2026-01-01T00:00:00+00:00",
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("MLGUARD_BUILD_PROVENANCE", str(source))
+    result = collect_build_provenance()
+    assert result["git_commit_sha"] == "a" * 40
+    assert result["git_dirty"] is expected
+    assert result["source_provenance"] == "operator_supplied_image_build"
 
 
 @pytest.mark.parametrize(
