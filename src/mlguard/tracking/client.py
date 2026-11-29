@@ -1,6 +1,7 @@
 """Tracked training with explicit run IDs and a checksummed evidence bundle."""
 
 import json
+import os
 import shutil
 import sys
 import time
@@ -30,18 +31,34 @@ BUNDLE = "bundle"
 DIGEST_TAG = "mlguard.bundle_sha256"
 
 
-def local_client(uri: str) -> MlflowClient:
-    """Scope clients explicitly to a trusted local tracking service."""
+def validate_tracking_uri(uri: str, *, allow_compose: bool = False) -> str:
+    """Accept loopback or the explicitly enabled fixed Compose service."""
     endpoint = urlparse(uri)
+    if allow_compose and uri == "http://mlflow:5000":
+        return uri
     if (
         endpoint.scheme not in ("http", "https")
         or endpoint.hostname not in ("localhost", "127.0.0.1", "::1")
         or endpoint.username is not None
         or endpoint.password is not None
+        or endpoint.path not in ("", "/")
+        or endpoint.params
+        or endpoint.query
+        or endpoint.fragment
+        or endpoint.port == 0
+        or any(char.isspace() or char == "\\" for char in uri)
     ):
         raise ValueError(
             "Tracking URI must identify a trusted localhost MLflow service"
         )
+    return uri
+
+
+def local_client(uri: str, *, allow_compose: bool | None = None) -> MlflowClient:
+    """Scope clients explicitly to trusted deployment endpoints."""
+    if allow_compose is None:
+        allow_compose = os.getenv("MLGUARD_TRUST_COMPOSE") == "1"
+    validate_tracking_uri(uri, allow_compose=allow_compose)
     return MlflowClient(tracking_uri=uri, registry_uri=uri)
 
 

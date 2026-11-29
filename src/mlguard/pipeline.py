@@ -25,7 +25,7 @@ from mlguard.data.validation import ValidationReport, validate_dataset
 from mlguard.integrity import model_sha256
 from mlguard.models.evaluation import evaluate_model
 from mlguard.models.training import train_model
-from mlguard.provenance import collect_git_provenance
+from mlguard.provenance import collect_build_provenance, collect_git_provenance
 
 LOGGER = logging.getLogger(__name__)
 
@@ -121,6 +121,7 @@ def run_training(
     context = {"stage": "pipeline", "run_id": run_id}
     LOGGER.info("Started training run", extra=context)
     provenance = collect_git_provenance(Path(__file__))
+    build = collect_build_provenance() if provenance["git_commit_sha"] is None else {}
     manifest = None
 
     with _stage("ingestion", run_id) as logger:
@@ -204,6 +205,12 @@ def run_training(
             "python_version": platform.python_version(),
             "scikit_learn_version": sklearn.__version__,
             **provenance,
+            **(
+                {"source_provenance": "native_git_checkout"}
+                if provenance["git_commit_sha"]
+                else {}
+            ),
+            **build,
             "metrics_file": "metrics.json",
             "training_rows": len(split.train_target),
             "test_rows": len(split.test_target),

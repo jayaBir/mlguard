@@ -11,7 +11,7 @@ from mlflow.exceptions import MlflowException
 from mlflow.tracking import MlflowClient
 
 from mlguard.data.cohort import fingerprint
-from mlguard.governance.audit import Audit
+from mlguard.governance.audit import Audit, Evidence
 from mlguard.governance.policy import Policy
 from mlguard.tracking.client import BUNDLE, DIGEST_TAG, file_digests, read_json
 
@@ -36,6 +36,29 @@ def champion(client: MlflowClient) -> str | None:
 
 def model_source(run: Run) -> str:
     return f"{run.info.artifact_uri.rstrip('/')}/{BUNDLE}/model"
+
+
+def registered_candidate(
+    client: MlflowClient,
+    evidence: Evidence,
+    version: str,
+) -> tuple[ModelVersion, Run, dict]:
+    """Bind a registry version to the recorded registration, run and training seal."""
+    candidate = client.get_model_version(MODEL, version)
+    recorded = evidence.registration(version)
+    if (
+        recorded is None
+        or candidate.name != MODEL
+        or str(candidate.version) != version
+        or recorded["source"] != candidate.source
+        or recorded["run_id"] != candidate.run_id
+        or client.get_model_version_download_uri(MODEL, version) != candidate.source
+    ):
+        raise EvidenceError("Exact version does not match local registration evidence")
+    seal = evidence.training(candidate.run_id)
+    if seal is None or recorded.get("sha256") != seal.get("sha256"):
+        raise EvidenceError("Registration does not match the local training seal")
+    return candidate, client.get_run(candidate.run_id), seal
 
 
 @contextmanager

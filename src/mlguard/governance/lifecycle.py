@@ -5,7 +5,7 @@ from uuid import uuid4
 
 from mlflow.tracking import MlflowClient
 
-from mlguard.governance.audit import Audit
+from mlguard.governance.audit import Audit, Evidence
 from mlguard.governance.evaluator import REQUIRED_GATES, evaluate, inspect_candidate
 from mlguard.governance.policy import Policy
 from mlguard.tracking.client import DIGEST_TAG
@@ -14,6 +14,10 @@ from mlguard.tracking.registry import ALIAS, MODEL, champion, register_model
 
 class GovernanceError(RuntimeError):
     """A governance operation is denied or needs reconciliation."""
+
+    def __init__(self, message: str, code: str = "governance_invalid") -> None:
+        super().__init__(message)
+        self.code = code
 
 
 def register(client: MlflowClient, audit: Audit, run_id: str, policy: Policy) -> dict:
@@ -177,10 +181,10 @@ def _eligible(decision: dict | None, version: str) -> bool:
     )
 
 
-def _approval(audit: Audit, version: str) -> dict:
+def _approval(audit: Evidence, version: str) -> dict:
     approval = audit.approval(version)
     if approval is None or not approval.get("decision_id"):
-        raise GovernanceError("Target lacks prior approval")
+        raise GovernanceError("Target lacks prior approval", "approval_missing")
     decision = audit.decision(version, approval["decision_id"])
     if (
         not _eligible(decision, version)
@@ -198,14 +202,22 @@ def _approval(audit: Audit, version: str) -> dict:
 def managed_champion(client: MlflowClient, audit: Audit) -> str | None:
     """Surface unresolved intents and aliases without local approval evidence."""
     with audit.write_lock():
-        if audit.pending():
-            raise GovernanceError(
-                "Champion has an unresolved intent; inspect the audit history"
-            )
-        return _expected_champion(client, audit)
+        approved = approved_champion(client, audit)
+        return None if approved is None else approved["version"]
 
 
-def _expected_champion(client: MlflowClient, audit: Audit) -> str | None:
+def approved_champion(client: MlflowClient, evidence: Evidence) -> dict | None:
+    """Resolve the audited approval from a read snapshot or writer-locked audit."""
+    if evidence.pending():
+        raise GovernanceError(
+            "Champion has an unresolved intent; inspect the audit history",
+            "pending_intent",
+        )
+    version = _expected_champion(client, evidence)
+    return None if version is None else _approval(evidence, version)
+
+
+def _expected_champion(client: MlflowClient, audit: Evidence) -> str | None:
     recorded = next(
         (
             event["resulting_champion"]
@@ -218,7 +230,8 @@ def _expected_champion(client: MlflowClient, audit: Audit) -> str | None:
     incumbent = champion(client)
     if incumbent != recorded:
         raise GovernanceError(
-            "Champion changed outside MLGuard; manual reconciliation is required"
+            "Champion changed outside MLGuard; manual reconciliation is required",
+            "unauthorized_alias",
         )
     if incumbent is not None:
         _approval(audit, incumbent)

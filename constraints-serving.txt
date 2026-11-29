@@ -1,0 +1,4 @@
+# Serving and optional HTTP client test dependencies.
+-c constraints-governance.txt
+httpcore==1.0.9
+httpx==0.28.1

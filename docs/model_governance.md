@@ -21,7 +21,7 @@ flowchart LR
 
 MLflow stores experiments, runs, metrics, versions, and aliases in `tracking.sqlite`. The server writes artifact bytes to `tracked-artifacts/` beside that database and serves them over its local HTTP API. Keep both together when retaining or backing up state. The CLI uses explicit clients and a configurable localhost tracking URI. MLflow is optional for the original `train` command. On Windows, atomic local publication briefly retries a sharing or access error when the destination does not exist.
 
-The governance extra pins MLflow 3.18.0, Skops 0.16.0, and transitive packages separately from the unchanged offline installation. SQLAlchemy 2.0.51 and Pydantic 2.13.4 are pinned within MLflow's supported ranges. Waitress is used for the MLflow service on Windows. The full lifecycle and restart suite was verified on Windows with Python 3.13.5 and 3.14.6. Python 3.13 remains the primary runtime, and Linux execution is pending. MLflow's own web and container SDK dependencies do not add a serving API or containers to MLGuard.
+The governance extra pins MLflow 3.18.0, Skops 0.16.0, and transitive packages separately from the offline installation. SQLAlchemy 2.0.51 and Pydantic 2.13.4 are pinned within MLflow's supported ranges. The standalone MLflow launcher uses Waitress on Windows and Gunicorn on Linux. Phase 2 verified the governance lifecycle and restart on Windows with Python 3.13.5 and 3.14.6. Phase 3 also exercised those checks in a Linux amd64 container on Python 3.13. Python 3.13 remains the primary runtime. See the [serving guide](model_serving.md) for the optional API and Compose deployment.
 
 One MLGuard run maps to one MLflow run ID. The model version points to that run's `bundle/model` directory. Each candidate bundle includes the configuration, dataset and model metadata, split manifest, validation and evaluation results, and a file-level SHA-256 manifest. The MLflow package includes the estimator with preprocessing, model signature, and a synthetic input example. Governance reports are written under per-decision MLflow paths and persisted in the audit database. The local `model.joblib` digest refers to the Phase 1-style local model file. The registered bundle digest covers the separate MLflow package and its evidence.
 
@@ -94,4 +94,7 @@ Use the actual MLflow run ID and version printed by earlier commands. Evaluation
 
 Run the complete isolated demonstration with `python scripts/demo_governance.py`. It creates a fresh state directory under `.mlguard/demos`, starts its own server, and writes a JSON report. The standalone test suite uses a separate store. Use `python -m pytest --basetemp=.venv/pytest-phase2` if the system temporary directory is restricted.
 
-Future FastAPI serving can use the approved alias and validate the serving signature. Kubernetes can provide persistent storage and a service boundary. CI/CD can run the offline and registry-backed checks and make the governance decision available to operators. Those integrations are outside Phase 2.
+The Phase 3 [serving API](model_serving.md) reads this same audit database
+through SQLite's read-only mode. Serving snapshots bind the approved alias and
+signature to the verified package. Promotion, rollback and recovery remain
+operator actions through the governance CLI.

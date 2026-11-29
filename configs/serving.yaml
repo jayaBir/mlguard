@@ -1,0 +1,17 @@
+host: 127.0.0.1
+port: 8000
+tracking_uri: http://127.0.0.1:5000
+audit_path: .mlguard/audit.sqlite
+policy_path: configs/governance.yaml
+model_name: mlguard-classifier
+alias: champion
+allow_compose: false
+refresh_interval: 5
+verification_max_age: 30
+connection_timeout: 5
+retry_interval: 2
+wait_for_initial: false
+max_batch_size: 64
+max_body_bytes: 262144
+logging_level: INFO
+environment: local

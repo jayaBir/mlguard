@@ -19,6 +19,17 @@ class JsonFormatter(logging.Formatter):
             "run_id": getattr(record, "run_id", None),
             "message": record.getMessage(),
         }
+        for key in (
+            "request_id",
+            "endpoint",
+            "http_status",
+            "duration_ms",
+            "model_version",
+            "state",
+            "reason",
+        ):
+            if hasattr(record, key):
+                event[key] = getattr(record, key)
         return json.dumps(event)
 
 
