@@ -31,10 +31,17 @@ BUNDLE = "bundle"
 DIGEST_TAG = "mlguard.bundle_sha256"
 
 
-def validate_tracking_uri(uri: str, *, allow_compose: bool = False) -> str:
-    """Accept loopback or the explicitly enabled fixed Compose service."""
+KUBERNETES_TRACKING_URI = "http://mlflow.mlguard.svc.cluster.local:5000"
+
+
+def validate_tracking_uri(
+    uri: str, *, allow_compose: bool = False, allow_kubernetes: bool = False
+) -> str:
+    """Accept loopback or an explicitly enabled fixed local deployment service."""
     endpoint = urlparse(uri)
     if allow_compose and uri == "http://mlflow:5000":
+        return uri
+    if allow_kubernetes and uri == KUBERNETES_TRACKING_URI:
         return uri
     if (
         endpoint.scheme not in ("http", "https")
@@ -54,11 +61,20 @@ def validate_tracking_uri(uri: str, *, allow_compose: bool = False) -> str:
     return uri
 
 
-def local_client(uri: str, *, allow_compose: bool | None = None) -> MlflowClient:
+def local_client(
+    uri: str,
+    *,
+    allow_compose: bool | None = None,
+    allow_kubernetes: bool | None = None,
+) -> MlflowClient:
     """Scope clients explicitly to trusted deployment endpoints."""
     if allow_compose is None:
         allow_compose = os.getenv("MLGUARD_TRUST_COMPOSE") == "1"
-    validate_tracking_uri(uri, allow_compose=allow_compose)
+    if allow_kubernetes is None:
+        allow_kubernetes = os.getenv("MLGUARD_TRUST_KUBERNETES") == "1"
+    validate_tracking_uri(
+        uri, allow_compose=allow_compose, allow_kubernetes=allow_kubernetes
+    )
     return MlflowClient(tracking_uri=uri, registry_uri=uri)
 
 

@@ -50,6 +50,11 @@ Use `python scripts/demo_compose.py` to build and verify an isolated deployment.
 The opt-in `--development` build uses live files and can report dirty or unknown
 source. Only the committed-source path establishes a clean container build.
 
+Phase 4 adds a single-node Kubernetes deployment with persistent MLflow,
+read-only governance evidence for FastAPI, and explicit bootstrap and operator
+Jobs. See the [Kubernetes guide](docs/kubernetes.md) for local setup, image
+loading, and the isolated Kubernetes demonstration.
+
 ## Architecture and stack
 
 The CLI loads and validates YAML, then runs ingestion, data validation,

@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: mlguard
+  labels:
+    app.kubernetes.io/name: mlguard
+    app.kubernetes.io/instance: local

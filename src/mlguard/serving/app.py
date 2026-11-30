@@ -142,7 +142,11 @@ def configured_manager(settings: Settings) -> ModelManager:
     # MLflow reads these at request time. The default server runs one configured app per process.
     os.environ["MLFLOW_HTTP_REQUEST_TIMEOUT"] = str(settings.connection_timeout)
     os.environ["MLFLOW_HTTP_REQUEST_MAX_RETRIES"] = "0"
-    client = local_client(settings.tracking_uri, allow_compose=settings.allow_compose)
+    client = local_client(
+        settings.tracking_uri,
+        allow_compose=settings.allow_compose,
+        allow_kubernetes=settings.allow_kubernetes,
+    )
     from pathlib import Path
 
     return ModelManager(

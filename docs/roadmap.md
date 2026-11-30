@@ -5,7 +5,7 @@
 | 1. Foundation and baseline ML pipeline | Implemented | Local package, reproducible data ingestion, validation, training, evaluation, run artifacts, and tests. |
 | 2. MLflow and model governance | Implemented | Local tracking and registry, policy decisions, explicit champion approval, rollback, and audit history. |
 | 3. Model serving and containerization | Implemented | Governance-aware FastAPI, strict readiness and refresh, explicit bootstrap, and local Docker Compose deployment. See the [serving guide](model_serving.md) for verification and limitations. |
-| 4. Kubernetes deployment | Planned | Deploy and operate the service in a local Kubernetes environment. |
+| 4. Kubernetes deployment | In review | Local Minikube manifests, persistent workloads, explicit operator Jobs, and a recovery demonstration. Final committed-image verification follows review. See the [Kubernetes guide](kubernetes.md). |
 | 5. Prometheus and Grafana observability | Planned | Collect service metrics and create operational dashboards. |
 | 6. Drift detection, failure simulation and recovery | Planned | Detect distribution shifts, exercise failures, and demonstrate recovery behavior. |
 | 7. Terraform and Infrastructure as Code | Planned | Define reproducible infrastructure configuration. |
