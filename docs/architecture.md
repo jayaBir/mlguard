@@ -1,5 +1,10 @@
 # Phase 1 architecture
 
+The [local Kubernetes deployment](kubernetes.md) orchestrates the existing API,
+tracking service and operator workflows. A Deployment serves inference, a
+single-replica StatefulSet owns MLflow's SQLite and artifact storage, and
+explicit Jobs hold write access to governance and training volumes.
+
 The baseline is an installable Python package that runs in a single local process. The CLI reads YAML, configures logging, and delegates training to the pipeline. Library callers can load configuration and run the pipeline directly.
 
 ## Data flow and boundaries

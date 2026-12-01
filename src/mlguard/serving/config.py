@@ -26,6 +26,7 @@ class Settings(BaseModel):
     model_name: Literal["mlguard-classifier"] = "mlguard-classifier"
     alias: Literal["champion"] = "champion"
     allow_compose: bool = False
+    allow_kubernetes: bool = False
     refresh_interval: float = Field(default=5.0, ge=0, le=600)
     verification_max_age: float = Field(default=30.0, gt=0, le=3600)
     connection_timeout: int = Field(default=5, ge=1, le=30)
@@ -38,7 +39,11 @@ class Settings(BaseModel):
 
     @model_validator(mode="after")
     def validate_deployment(self) -> Self:
-        validate_tracking_uri(self.tracking_uri, allow_compose=self.allow_compose)
+        validate_tracking_uri(
+            self.tracking_uri,
+            allow_compose=self.allow_compose,
+            allow_kubernetes=self.allow_kubernetes,
+        )
         if self.host != "localhost":
             ip_address(self.host)
         if self.refresh_interval >= self.verification_max_age:

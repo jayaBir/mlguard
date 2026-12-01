@@ -1,0 +1,15 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: mlguard
+resources:
+- namespace.yaml
+- configmap.yaml
+- serviceaccounts.yaml
+- storage.yaml
+- mlflow-statefulset.yaml
+- mlflow-services.yaml
+- api-deployment.yaml
+- api-service.yaml
+labels:
+- pairs:
+    app.kubernetes.io/managed-by: kustomize

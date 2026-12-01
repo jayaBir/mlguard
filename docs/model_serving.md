@@ -142,6 +142,8 @@ The HTTP example uses the optional HTTPX extra. Stop foreground services with Ct
 
 ## Docker Compose
 
+The same inference image and champion checks also run under the [local Kubernetes deployment](kubernetes.md). There, workload readiness controls Service routing and operator Jobs remain responsible for bootstrap and governance writes.
+
 The native tracking launcher uses MLflow's WSGI mode with Gunicorn on Linux and Waitress on Windows. Compose runs MLflow with Uvicorn and its allowed-host middleware. It disables the tracking server's ASGI lifespan hooks and job execution because this deployment uses tracking, registry and artifact APIs. The inference service runs its own FastAPI lifespan on Uvicorn.
 
 Use Docker Desktop with a Linux engine on Windows, or Docker Engine and Compose on Linux. The image uses a pinned Python 3.13.18 slim Bookworm manifest, pinned dependency constraints and UID/GID 10001. The final target excludes tests, development dependencies, and generated model files. The optional test target adds development packages. Compose reuses the same runtime image for MLflow, inference, and the one-shot operator.

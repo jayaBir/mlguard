@@ -28,7 +28,11 @@ from mlguard.tracking.registry import MODEL
 def bootstrap(settings: Settings, artifact_dir: str, actor: str, reason: str) -> str:
     if not actor.strip() or not reason.strip():
         raise ValueError("Bootstrap requires a nonempty actor and reason")
-    client = local_client(settings.tracking_uri, allow_compose=settings.allow_compose)
+    client = local_client(
+        settings.tracking_uri,
+        allow_compose=settings.allow_compose,
+        allow_kubernetes=settings.allow_kubernetes,
+    )
     audit = Audit(Path(settings.audit_path))
     policy = load_policy(Path(settings.policy_path))
     loader = ChampionLoader(client, EvidenceReader(audit.path), policy)
