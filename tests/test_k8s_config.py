@@ -142,6 +142,10 @@ def test_scope_and_job_arguments(scripts):
     with pytest.raises(ValueError):
         deploy.Cluster("mlguard", "default")
     assert deploy.Cluster("mlguard-final", "mlguard").context == "mlguard-final"
+    assert (
+        deploy.Cluster("mlguard-final-retry", "mlguard").context
+        == "mlguard-final-retry"
+    )
     cluster = deploy.Cluster("mlguard", "mlguard")
     assert cluster.command("get", "pods")[1:5] == [
         "--context",
@@ -248,16 +252,23 @@ def test_cli_failures_propagate(scripts, monkeypatch):
     with pytest.raises(subprocess.CalledProcessError):
         cluster.run("get", "pods")
 
-    attempts = iter([False, True])
+    attempts = iter([False, True, True])
+    log_attempts = iter([False, True])
 
     def status(*args):
         assert args == ("job", "existing")
         if not next(attempts):
-            raise subprocess.CalledProcessError(1, args, stderr="TLS handshake timeout")
+            raise subprocess.CalledProcessError(
+                1,
+                args,
+                stderr="Unable to connect to the server: context deadline exceeded",
+            )
         return {"status": {"conditions": [{"type": "Complete", "status": "True"}]}}
 
     def logs(*args):
         assert args == ("logs", "job/existing", "-c", "operator")
+        if not next(log_attempts):
+            raise subprocess.CalledProcessError(1, args, stderr="TLS handshake timeout")
         return '{"champion":"1"}'
 
     monkeypatch.setattr(cluster, "get", status)

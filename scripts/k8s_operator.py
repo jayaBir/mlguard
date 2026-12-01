@@ -97,7 +97,13 @@ def wait_job(cluster: Cluster, name: str) -> str:
             None,
         )
         if settled:
-            logs = cluster.run("logs", "job/" + name, "-c", "operator")
+            try:
+                logs = cluster.run("logs", "job/" + name, "-c", "operator")
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+                if not transient_api_error(exc):
+                    raise
+                time.sleep(2)
+                continue
             if settled == "Failed":
                 raise RuntimeError(f"Job {name} failed:\n{logs}")
             return logs

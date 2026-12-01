@@ -12,7 +12,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 SCOPE = "mlguard"
-PROFILES = frozenset({"mlguard", "mlguard-final"})
+PROFILES = frozenset({"mlguard", "mlguard-final", "mlguard-final-retry"})
 IMAGE = re.compile(r"[a-z0-9][a-z0-9./_-]*:[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
 
 
@@ -95,6 +95,7 @@ def transient_api_error(exc: Exception) -> bool:
         marker in (getattr(exc, "stderr", None) or "").lower()
         for marker in (
             "timeout",
+            "context deadline exceeded",
             "connection refused",
             "temporarily unavailable",
             "unexpected eof",
