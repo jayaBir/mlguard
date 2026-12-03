@@ -1,0 +1,41 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: mlguard
+resources:
+  - ../local
+  - ../../../monitoring
+patches:
+  - patch: |-
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: mlguard-settings
+      data:
+        OPENBLAS_NUM_THREADS: "1"
+        OMP_NUM_THREADS: "1"
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: api
+      spec:
+        template:
+          spec:
+            containers:
+              - name: api
+                startupProbe:
+                  periodSeconds: 5
+                  failureThreshold: 84
+  - patch: |-
+      apiVersion: apps/v1
+      kind: StatefulSet
+      metadata:
+        name: mlflow
+      spec:
+        template:
+          spec:
+            containers:
+              - name: mlflow
+                startupProbe:
+                  periodSeconds: 5
+                  failureThreshold: 84

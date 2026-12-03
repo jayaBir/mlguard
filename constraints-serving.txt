@@ -2,3 +2,4 @@
 -c constraints-governance.txt
 httpcore==1.0.9
 httpx==0.28.1
+prometheus-client==0.26.0

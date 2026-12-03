@@ -19,7 +19,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest==9.1.0", "ruff==0.15.12"]
 governance = ["mlflow==3.18.0", "skops==0.16.0"]
-serving = ["mlflow==3.18.0", "skops==0.16.0", "fastapi==0.165.0", "uvicorn==0.55.0", "pydantic==2.13.4"]
+serving = ["mlflow==3.18.0", "skops==0.16.0", "fastapi==0.165.0", "uvicorn==0.55.0", "pydantic==2.13.4", "prometheus-client==0.26.0"]
 serving-test = ["httpx==0.28.1"]
 
 [project.scripts]

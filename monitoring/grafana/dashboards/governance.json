@@ -1,0 +1,343 @@
+{
+  "uid": "mlguard-governance",
+  "title": "MLGuard — Governance",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Cached model version",
+      "description": "The current cached model version. Serving eligibility is shown separately.",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mlguard-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "mlguard_loaded_model_info",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mlguard-prometheus"
+          },
+          "legendFormat": "Version {{version}}"
+        }
+      ],
+      "options": {
+        "textMode": "name",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      }
+    },
+    {
+      "id": 2,
+      "title": "Eligible and fresh",
+      "description": "In-memory READY and current verification deadline. Audit mutations may be discovered by the next admission or verification check.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mlguard-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "mlguard_admission_state",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mlguard-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Serving state timeline",
+      "description": "Recorded manager states can lag deadline expiration until a check. Each series shows membership in one state.",
+      "type": "state-timeline",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mlguard-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "mlguard_serving_state",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mlguard-prometheus"
+          },
+          "legendFormat": "{{state}}"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Refresh mean and p95",
+      "description": "Refresh mean and p95 from live Prometheus samples. Missing samples remain absent.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mlguard-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{__name__=~\"mlguard:refresh_duration:(mean2m|p95_2m)\"}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mlguard-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Refresh outcomes",
+      "description": "Refresh outcomes from live Prometheus samples. Missing samples remain absent.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mlguard-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 16
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by(outcome)(rate(mlguard_model_refresh_total[1m]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mlguard-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Verification failures",
+      "description": "Verification failures from live Prometheus samples. Missing samples remain absent.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mlguard-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 16
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by(reason)(rate(mlguard_model_verification_failures_total[1m]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mlguard-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Verification age",
+      "description": "Verification age from live Prometheus samples. Missing samples remain absent.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mlguard-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "mlguard:verification_age:seconds",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mlguard-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Sampled admission availability",
+      "description": "Mean of successful scrape observations. Brief state changes and missing samples can be missed.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mlguard-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "mlguard:admission_observed:ratio2m",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mlguard-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "Refresh interruption seconds",
+      "description": "Sum of completed refresh interruptions that began while the API was READY and fresh.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mlguard-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 32
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(mlguard_refresh_interruption_duration_seconds_sum[2m]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mlguard-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "title": "Active alerts",
+      "description": "Active alerts from live Prometheus samples. Missing samples remain absent.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mlguard-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 32
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "ALERTS",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mlguard-prometheus"
+          }
+        }
+      ]
+    }
+  ]
+}

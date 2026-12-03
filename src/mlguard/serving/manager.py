@@ -6,6 +6,7 @@ from threading import Lock
 from time import monotonic
 from typing import Protocol
 
+from mlguard.observability.metrics import REASONS, Metrics
 from mlguard.serving.errors import ServingError
 from mlguard.serving.loader import ModelSnapshot
 
@@ -36,8 +37,70 @@ class ModelManager:
         self._reason = "starting"
         self._cached: ModelSnapshot | None = None
         self._deadline = 0.0
+        self._metrics: Metrics | None = None
+        self._entered = self._started = monotonic()
+        self._duration = dict.fromkeys(State, 0.0)
+        self._admitted_duration = 0.0
+        self._interrupted = False
+        self._verified: float | None = None
+
+    def attach_metrics(self, metrics: Metrics) -> None:
+        with self._lock:
+            self._metrics = metrics
+            metrics.manager = self
+            if hasattr(self.loader, "observe_registry"):
+                self.loader.observe_registry = metrics.registry_result
+
+    def telemetry(self) -> dict:
+        with self._lock:
+            now = monotonic()
+            duration = dict(self._duration)
+            duration[self._state] += now - self._entered
+            fresh = self._cached is not None and now < self._deadline
+            admitted = self._admitted_duration
+            if self._state == State.READY:
+                admitted += max(0.0, min(now, self._deadline) - self._entered)
+            return {
+                "state": self._state,
+                "duration": duration,
+                "fresh": int(fresh),
+                "eligible": int(fresh and self._state == State.READY),
+                "cached": int(self._cached is not None),
+                "version": self._cached.version if self._cached else None,
+                "verified": self._verified,
+                "max_age": self.max_age,
+                "admission_duration": {
+                    "eligible": admitted,
+                    "blocked": max(0.0, now - self._started - admitted),
+                },
+            }
 
     def _transition(self, state: State, reason: str) -> None:
+        if state != self._state:
+            now = monotonic()
+            elapsed = now - self._entered
+            self._duration[self._state] += elapsed
+            if self._state == State.READY:
+                self._admitted_duration += max(
+                    0.0, min(now, self._deadline) - self._entered
+                )
+            self._entered = now
+            if self._metrics:
+                self._metrics.transitions.labels(state).inc()
+                if self._interrupted:
+                    self._metrics.interruptions.observe(elapsed)
+                    self._interrupted = False
+                if (
+                    state == State.REFRESHING
+                    and self._state == State.READY
+                    and now < self._deadline
+                ):
+                    self._metrics.interruption_count.inc()
+                    self._interrupted = True
+                if state == State.NOT_READY:
+                    self._metrics.failures.labels(
+                        reason if reason in REASONS else "other"
+                    ).inc()
         if (state, reason) != (self._state, self._reason):
             LOGGER.info(
                 "Serving state changed",
@@ -51,10 +114,13 @@ class ModelManager:
         self._state, self._reason = state, reason
 
     def refresh(self) -> bool:
+        started = monotonic()
         with self._lock:
             if self._state in (State.STOPPING, State.REFRESHING):
                 return False
             cached = self._cached
+            if self._metrics:
+                self._metrics.refresh.labels("attempt").inc()
             self._transition(State.REFRESHING, "verifying")
         try:
             snapshot = self.loader.load(cached)
@@ -70,19 +136,29 @@ class ModelManager:
                 extra={"stage": "serving", "reason": reason},
             )
             with self._lock:
+                self._finish_refresh("failure", started)
                 if self._state != State.STOPPING:
                     self._transition(State.NOT_READY, reason)
             return False
         with self._lock:
             if self._state == State.STOPPING:
+                self._finish_refresh("cancelled", started)
                 return False
             if monotonic() >= deadline:
                 self._transition(State.NOT_READY, "verification_expired")
+                self._finish_refresh("failure", started)
                 return False
             self._cached = snapshot
             self._deadline = deadline
+            self._verified = snapshot.verified_at.timestamp()
             self._transition(State.READY, "verified")
+            self._finish_refresh("success", started)
             return True
+
+    def _finish_refresh(self, outcome: str, started: float) -> None:
+        if self._metrics:
+            self._metrics.refresh.labels(outcome).inc()
+            self._metrics.refresh_time.observe(monotonic() - started)
 
     def acquire(self) -> ModelSnapshot:
         with self._lock:

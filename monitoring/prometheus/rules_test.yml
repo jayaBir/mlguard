@@ -1,0 +1,38 @@
+rule_files: [recording_rules.yml, alert_rules.yml]
+evaluation_interval: 5s
+tests:
+  - interval: 5s
+    input_series:
+      - series: 'up{job="mlguard",instance="api:8000"}'
+        values: '1+0x20'
+      - series: 'mlguard_admission_state{job="mlguard",instance="api:8000"}'
+        values: '0+0x7 1+0x12'
+    alert_rule_test:
+      - eval_time: 20s
+        alertname: MLGuardServingUnavailable
+        exp_alerts: []
+      - eval_time: 30s
+        alertname: MLGuardServingUnavailable
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations: {summary: Inference admission unavailable, description: Check readiness and governance verification reasons., runbook: docs/observability.md#serving-unavailable}
+      - eval_time: 50s
+        alertname: MLGuardServingUnavailable
+        exp_alerts: []
+    promql_expr_test:
+      - expr: mlguard:inference_success:ratio1m
+        eval_time: 30s
+        exp_samples: []
+  - interval: 5s
+    input_series:
+      - series: 'up{job="mlguard",instance="api:8000"}'
+        values: '0+0x10'
+    alert_rule_test:
+      - eval_time: 35s
+        alertname: MLGuardTargetDown
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations: {summary: API metrics scrape unavailable, description: Inspect Prometheus targets and API Pod DNS and liveness., runbook: docs/observability.md#target-down}
+      - eval_time: 35s
+        alertname: MLGuardServingUnavailable
+        exp_alerts: []

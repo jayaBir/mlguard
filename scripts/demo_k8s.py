@@ -11,7 +11,7 @@ from uuid import uuid4
 
 import httpx
 from demo_governance import available_port
-from deploy_k8s import Cluster, deploy, scope_options
+from deploy_k8s import Cluster, deploy, load_image, scope_options
 from k8s_operator import result, run_job
 
 from mlguard.data.ingestion import FEATURE_NAMES
@@ -219,31 +219,60 @@ def inference(cluster, version, report):
         return request(http, "GET", "/model/info", 200, version=version), single
 
 
-def run_demo(cluster, image, phase3_compatible, report):
+def run_demo(cluster, image, phase3_compatible, report, *, observe=None):
     cluster.verify()
     existing = cluster.run(
         "get", "namespace", cluster.namespace, "--ignore-not-found", "-o", "name"
     )
     require(
-        not existing.strip(),
+        not existing.strip() or (observe is not None and observe.fresh_namespace),
         "Demo requires a fresh mlguard namespace in the dedicated profile",
     )
-    revision = deploy(
-        cluster, image, phase3_compatible=phase3_compatible, timings=report
+    if observe is not None and observe.resume_uninitialized:
+        revision = load_image(cluster, image)
+        for kind, name in (("deployment", "api"), ("statefulset", "mlflow")):
+            deployed = cluster.get(kind, name)["spec"]["template"]["spec"][
+                "containers"
+            ][0]["image"]
+            require(deployed == image, f"Unexpected image for {name}")
+        require(
+            not cluster.get("jobs")["items"],
+            "Cannot resume after a Job has been created",
+        )
+        cluster.run(
+            "rollout",
+            "status",
+            "statefulset/mlflow",
+            "--timeout=420s",
+            "--request-timeout=0",
+            timeout=435,
+        )
+    else:
+        revision = deploy(
+            cluster,
+            image,
+            phase3_compatible=phase3_compatible,
+            timings=report,
+            observed=observe is not None,
+        )
+    report.update(
+        revision=revision,
+        provisional=phase3_compatible
+        or (observe is not None and (observe.development or observe.prebootstrap_only)),
     )
-    report.update(revision=revision, provisional=phase3_compatible)
+    claims = {"mlguard-governance", "mlguard-tracking", "mlguard-training"}
+    if observe is not None:
+        claims.add("prometheus-metrics")
     until(
         lambda: (
-            len(
-                [
-                    p
-                    for p in cluster.get("pvc")["items"]
-                    if p.get("status", {}).get("phase") == "Bound"
-                ]
-            )
-            == 3
+            claims
+            <= {
+                p["metadata"]["name"]
+                for p in cluster.get("pvc")["items"]
+                if p.get("status", {}).get("phase") == "Bound"
+            }
         ),
-        "PVCs did not bind",
+        "Required PVCs did not bind",
     )
 
     def job(*args, bootstrap=False, diagnostic=False):
@@ -268,6 +297,17 @@ def run_demo(cluster, image, phase3_compatible, report):
         return {"audit": snapshot.pop("audit"), "tracking": snapshot}
 
     api = until(lambda: active_pod(cluster, "api"), "API Pod did not start")
+    if observe is not None and observe.resume_uninitialized:
+        cluster.run(
+            "exec",
+            "pod/" + api["metadata"]["name"],
+            "-c",
+            "api",
+            "--",
+            "python",
+            "-c",
+            "from pathlib import Path; assert not Path('/state/governance/audit.sqlite').exists()",
+        )
     image_provenance = json.loads(
         cluster.run(
             "exec",
@@ -283,7 +323,16 @@ def run_demo(cluster, image, phase3_compatible, report):
     )
     require(
         image_provenance.get("git_commit_sha") == revision
-        and image_provenance.get("source_provenance") == "verified_committed_source",
+        and (
+            image_provenance.get("source_provenance") == "verified_committed_source"
+            or (
+                observe is not None
+                and (observe.prebootstrap_only or observe.development)
+                and image_provenance.get("source_provenance")
+                == "dirty_development_build"
+                and image_provenance.get("git_dirty") is True
+            )
+        ),
         "Running image does not match the inspected committed source",
     )
     report["running_image"] = {
@@ -298,6 +347,10 @@ def run_demo(cluster, image, phase3_compatible, report):
         "Uninitialized API received traffic",
     )
     report["initial_state"] = {"live": True, "pod_ready": False, "service_ready": False}
+    if observe is not None:
+        observe("initial", api=api)
+        if observe.prebootstrap_only:
+            return
     started = time.monotonic()
     primary = str(bootstrap()["champion"])
     report["bootstrap_seconds"] = round(time.monotonic() - started, 2)
@@ -364,8 +417,8 @@ def run_demo(cluster, image, phase3_compatible, report):
         and metadata[0]
         == {
             "git_commit_sha": revision,
-            "git_dirty": False,
-            "source_provenance": "verified_committed_source",
+            "git_dirty": image_provenance["git_dirty"],
+            "source_provenance": image_provenance["source_provenance"],
         },
         "Invalid training provenance",
     )
@@ -379,10 +432,22 @@ def run_demo(cluster, image, phase3_compatible, report):
         "Bootstrap retrained",
     )
     report["bootstrap_idempotent"] = True
-    run_lifecycle(cluster, primary, initial["artifact_digest"], report, job, state)
+    if observe is not None:
+        observe("bootstrapped", version=primary)
+    run_lifecycle(
+        cluster,
+        primary,
+        initial["artifact_digest"],
+        report,
+        job,
+        state,
+        observe=observe,
+    )
 
 
-def run_lifecycle(cluster, primary, baseline_digest, report, job, state):
+def run_lifecycle(
+    cluster, primary, baseline_digest, report, job, state, *, observe=None
+):
     def candidate(config):
         run = job("train-candidate", "--config", config)
         return str(job("register", "--run-id", run["mlflow_run_id"])["version"])
@@ -402,6 +467,8 @@ def run_lifecycle(cluster, primary, baseline_digest, report, job, state):
         "Verify serving refresh",
     )
     inference(cluster, second, report)
+    if observe is not None:
+        observe("promoted", version=second)
     job(
         "rollback",
         "--version",
@@ -413,14 +480,20 @@ def run_lifecycle(cluster, primary, baseline_digest, report, job, state):
     )
     inference(cluster, primary, report)
     report["model_lifecycle"] = [primary, second, primary]
+    if observe is not None:
+        observe("rolled_back", version=primary)
 
     unauthorized = candidate("configs/candidates/dummy.yaml")
     before = state()
-    run_alias_check(cluster, primary, unauthorized, before["audit"], report)
-    run_recovery(cluster, primary, baseline_digest, report, state, before)
+    run_alias_check(
+        cluster, primary, unauthorized, before["audit"], report, observe=observe
+    )
+    run_recovery(
+        cluster, primary, baseline_digest, report, state, before, observe=observe
+    )
 
 
-def run_alias_check(cluster, primary, unauthorized, events, report):
+def run_alias_check(cluster, primary, unauthorized, events, report, *, observe=None):
     evidence = EvidenceSnapshot(events)
     latest = next(
         e
@@ -526,6 +599,8 @@ def run_alias_check(cluster, primary, unauthorized, events, report):
             )
             request(http, "POST", "/predict", 503, payload=ROW)
             report["unauthorized_alias_blocked"] = unauthorized
+            if observe is not None:
+                observe("unauthorized_alias")
         finally:
             try:
                 restore(registry)
@@ -534,9 +609,13 @@ def run_alias_check(cluster, primary, unauthorized, events, report):
                     restore(recovery)
     inference(cluster, primary, report)
     report["audited_alias_restored"] = True
+    if observe is not None:
+        observe("alias_restored", version=primary)
 
 
-def run_recovery(cluster, primary, baseline_digest, report, state, before):
+def run_recovery(
+    cluster, primary, baseline_digest, report, state, before, *, observe=None
+):
     api = until(lambda: active_pod(cluster, "api"), "API Pod unavailable")
     api_uid = api["metadata"]["uid"]
     cluster.run("delete", "pod", api["metadata"]["name"], "--wait=false")
@@ -544,6 +623,8 @@ def run_recovery(cluster, primary, baseline_digest, report, state, before):
         lambda: active_pod(cluster, "api", api_uid), "API replacement absent"
     )
     inference(cluster, primary, report)
+    if observe is not None:
+        observe("api_recreated", api=replacement)
     mlflow = until(lambda: active_pod(cluster, "mlflow"), "MLflow Pod unavailable")
     with forward(cluster, "pod/" + replacement["metadata"]["name"]) as http:
         request(http, "GET", "/health", 200)
@@ -556,11 +637,15 @@ def run_recovery(cluster, primary, baseline_digest, report, state, before):
             "prediction": 503,
             "reason": "registry_unavailable",
         }
+        if observe is not None:
+            observe("mlflow_outage")
     new_tracking = until(
         lambda: active_pod(cluster, "mlflow", mlflow["metadata"]["uid"]),
         "MLflow replacement absent",
     )
     inference(cluster, primary, report)
+    if observe is not None:
+        observe("mlflow_recovered", version=primary)
     report["replacement"] = {
         "api": replacement["metadata"]["uid"],
         "mlflow": new_tracking["metadata"]["uid"],
@@ -579,13 +664,14 @@ def run_recovery(cluster, primary, baseline_digest, report, state, before):
     cluster.run(
         "patch", "deployment", "api", "--type", "merge", "-p", json.dumps(patch)
     )
+    rollout_timeout = 420 if observe is not None else 240
     cluster.run(
         "rollout",
         "status",
         "deployment/api",
-        "--timeout=240s",
+        f"--timeout={rollout_timeout}s",
         "--request-timeout=0",
-        timeout=255,
+        timeout=rollout_timeout + 15,
     )
     upgraded = until(
         lambda: active_pod(cluster, "api", replacement["metadata"]["uid"]),
@@ -598,9 +684,9 @@ def run_recovery(cluster, primary, baseline_digest, report, state, before):
         "rollout",
         "status",
         "deployment/api",
-        "--timeout=240s",
+        f"--timeout={rollout_timeout}s",
         "--request-timeout=0",
-        timeout=255,
+        timeout=rollout_timeout + 15,
     )
     until(
         lambda: active_pod(cluster, "api", upgraded["metadata"]["uid"]),
@@ -613,6 +699,11 @@ def run_recovery(cluster, primary, baseline_digest, report, state, before):
         "Rollout undo did not restore the original Pod template",
     )
     final, report["final_prediction"] = inference(cluster, primary, report)
+    if observe is not None:
+        observe("persistent", version=primary)
+        final, report["post_monitoring_prediction"] = inference(
+            cluster, primary, report
+        )
     require(
         state() == before and final["artifact_digest"] == baseline_digest,
         "Workload recreation changed protected governance or registry state",
