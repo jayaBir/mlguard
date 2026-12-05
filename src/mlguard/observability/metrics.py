@@ -88,7 +88,7 @@ class Metrics:
         self.observations = metric(
             Counter,
             "inference_observations",
-            "Observations in successful inference responses",
+            "Successful model observations associated with an HTTP 200 response start",
             ("operation",),
         )
         self.execution = metric(

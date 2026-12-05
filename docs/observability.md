@@ -31,7 +31,7 @@ The names below have the `mlguard_` prefix. Standard Linux process CPU, RSS and 
 | `http_request_duration_seconds` | Histogram | Method and route, complete request-boundary duration. |
 | `http_requests_in_flight` | Gauge | Current request boundaries, including the active scrape. |
 | `inference_requests_total` | Counter | `operation` (`single`, `batch`) and status. One batch is one HTTP request. |
-| `inference_observations_total` | Counter | Operation and successful observations after a successful inference response. |
+| `inference_observations_total` | Counter | Operation and successful model observations associated with an HTTP 200 response start. The count can include observations whose response body fails during delivery, and gives no guarantee of client receipt. |
 | `inference_duration_seconds` | Histogram | Operation and model execution latency after admission, including execution failures. |
 | `inference_batch_size` | Histogram | Successful batch sizes with upper bounds 1, 2, 4, 8, 16, 32, 64, 128 and 256. |
 | `inference_rejections_total` | Counter | Operation and bounded rejection reason for HTTP 413, 422 and 503. |
@@ -132,3 +132,16 @@ The Docker engine supplied four logical CPUs and about 3.70 GiB of memory. Prior
 The isolated Compose run passed on the exact committed image. All six governance gates passed with the expected revision and `git_dirty: false`. The serving and MLflow unavailability alerts each moved through pending and firing and resolved after recovery. Grafana served all three dashboards and live telemetry before recreation. After recreation the script verified the provisioned API dashboard and compared the same historical Prometheus sample at the original timestamp. The API remained live. Grafana user settings were outside the verification scope. See `.mlguard/observability/mlguard-observed-50d3d5f41e/report.json`.
 
 The committed-image Compose workload attempted 48 batch requests in 16.29 seconds. Thirty-two succeeded, producing 64 observations, and 16 returned HTTP 503. HTTP p50, p95 and p99 were 28.5, 573.7 and 838.2 ms. The post-recreation Docker sample showed 270.9 MiB used by the API, 361.5 MiB by MLflow, 44.45 MiB by Prometheus and 143.3 MiB by Grafana. These are point samples and bounded workload timings from the local host. They do not establish a production availability or latency baseline.
+
+## Phase 5 acceptance exception
+
+Completed committed-image Compose checks include all six governance gates, Prometheus scraping and live telemetry, Grafana dashboard provisioning, pending, firing and resolved alert states, and historical Prometheus data persistence. Provisional Kubernetes monitoring and governance lifecycle checks passed through MLflow recovery. The fresh committed-image Kubernetes run verified pre-bootstrap scraping only within the monitoring lifecycle described above. These results precede the targeted route-accounting correction, which was verified by regression tests.
+
+Phase 9 integrated verification must close the following outstanding criteria:
+
+- Complete the fresh committed-image Kubernetes observability lifecycle.
+- Verify Kubernetes Deployment undo with champion identity preserved.
+- Recreate Prometheus and verify both historical data and fresh scraping.
+- Recreate Grafana and verify all three provisioned dashboards and live datasource queries.
+
+The exception reflects the local resource constraints recorded above. In the committed-image run, CPU pressure reached 93.52% in a ten-second sample, Windows had approximately 673 MiB free during image import, and Kubernetes API reads experienced TLS handshake timeouts. Keep the deferred checks open until Phase 9 verifies them. See the [roadmap](roadmap.md).

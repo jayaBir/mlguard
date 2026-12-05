@@ -70,6 +70,11 @@ class RequestBoundary:
         scope.setdefault("state", {})["request_id"] = request_id
         status = 500
         responded = False
+        path = scope["path"]
+        if scope["method"] == "POST":
+            normalized = path.rstrip("/")
+            if normalized in OPERATIONS:
+                path = normalized
         self.metrics.in_flight.inc()
 
         async def report(message: dict) -> None:
@@ -91,10 +96,7 @@ class RequestBoundary:
             return message
 
         try:
-            if scope["method"] == "POST" and scope["path"].rstrip("/") in (
-                "/predict",
-                "/predict/batch",
-            ):
+            if scope["method"] == "POST" and path in OPERATIONS:
                 settings = scope["app"].state.settings
                 maximum = settings.max_body_bytes
                 body = bytearray()
@@ -139,7 +141,6 @@ class RequestBoundary:
             else:
                 await self.app(scope, monitored_receive, report)
         finally:
-            path = scope["path"]
             route = getattr(
                 scope.get("route"), "path", path if path in OPERATIONS else "unmatched"
             )

@@ -114,6 +114,37 @@ def test_metrics_separate_requests_observations_and_rejections(serving):
     assert "digest1" not in response.text
 
 
+@pytest.mark.parametrize(
+    ("route", "operation"), [("/predict", "single"), ("/predict/batch", "batch")]
+)
+@pytest.mark.parametrize(
+    ("body", "status", "reason"),
+    [("{", 422, "invalid_json"), ("x" * 2050, 413, "request_too_large")],
+)
+def test_metrics_normalize_early_rejections_with_trailing_slash(
+    serving, route, operation, body, status, reason
+):
+    for path in (route, route + "/"):
+        assert (
+            serving.client.post(path, content=body, follow_redirects=False).status_code
+            == status
+        )
+    metrics = serving.client.get("/metrics").text
+    assert (
+        f'mlguard_http_requests_total{{method="POST",route="{route}",status="{status}"}} 2.0'
+        in metrics
+    )
+    assert (
+        f'mlguard_inference_requests_total{{operation="{operation}",status="{status}"}} 2.0'
+        in metrics
+    )
+    assert (
+        f'mlguard_inference_rejections_total{{operation="{operation}",reason="{reason}"}} 2.0'
+        in metrics
+    )
+    assert f'route="{route}/"' not in metrics
+
+
 def test_metrics_isolate_apps_and_replace_model_identity(serving):
     assert serving.client.post("/predict", json=observation()).status_code == 200
     separate = create_app(
