@@ -1,6 +1,7 @@
 """Resolve an approved immutable identity and verify it before publication."""
 
 import sqlite3
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import PurePosixPath
@@ -49,10 +50,36 @@ class ChampionLoader:
         self.client = client
         self.reader = reader
         self.policy = policy
+        self.observe_registry: Callable[[bool], None] | None = None
+
+    def _approved(self, evidence):
+        try:
+            approval = approved_champion(self.client, evidence)
+        except MlflowException:
+            if self.observe_registry:
+                self.observe_registry(False)
+            raise
+        except GovernanceError as exc:
+            if self.observe_registry and exc.code in {
+                "unauthorized_alias",
+                "approval_missing",
+                "governance_invalid",
+            }:
+                self.observe_registry(True)
+            raise
+        if self.observe_registry:
+            self.observe_registry(True)
+        return approval
 
     def revision(self) -> str | None:
         try:
             return self.reader.revision()
+        except (sqlite3.Error, OSError, ValueError) as exc:
+            raise ServingError("evidence_unavailable") from exc
+
+    def _evidence(self):
+        try:
+            return self.reader.snapshot()
         except (sqlite3.Error, OSError, ValueError) as exc:
             raise ServingError("evidence_unavailable") from exc
 
@@ -73,8 +100,8 @@ class ChampionLoader:
             raise ServingError("model_verification_failed") from exc
 
     def _load(self, previous: ModelSnapshot | None) -> ModelSnapshot:
-        evidence = self.reader.snapshot()
-        approval = approved_champion(self.client, evidence)
+        evidence = self._evidence()
+        approval = self._approved(evidence)
         if approval is None:
             raise ServingError("no_champion")
         if approval["policy_fingerprint"] != self.policy.fingerprint:
@@ -155,13 +182,13 @@ class ChampionLoader:
                 )
 
         # Check the exact version again; check the alias between two fresh local snapshots.
-        latest = self.reader.snapshot()
+        latest = self._evidence()
         latest_candidate, latest_run, latest_seal = registered_candidate(
             self.client, latest, version
         )
         if (
             latest.revision != evidence.revision
-            or approved_champion(self.client, latest) != approval
+            or self._approved(latest) != approval
             or latest_candidate.source != candidate.source
             or latest_candidate.status != candidate.status
             or latest_candidate.tags.get(DIGEST_TAG) != digest

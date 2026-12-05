@@ -1,0 +1,38 @@
+groups:
+  - name: mlguard-alerts
+    rules:
+      - alert: MLGuardTargetDown
+        expr: (max(up{job="mlguard"}) == 0) or absent(up{job="mlguard"})
+        for: 30s
+        labels: {severity: warning}
+        annotations: {summary: API metrics scrape unavailable, description: Inspect Prometheus targets and API Pod DNS and liveness., runbook: docs/observability.md#target-down}
+      - alert: MLGuardServingUnavailable
+        expr: max(mlguard_admission_state and on(instance,job) (up{job="mlguard"} == 1)) == 0
+        for: 25s
+        labels: {severity: warning}
+        annotations: {summary: Inference admission unavailable, description: Check readiness and governance verification reasons., runbook: docs/observability.md#serving-unavailable}
+      - alert: MLGuardVerificationStale
+        expr: mlguard:verification_age:seconds > mlguard_verification_max_age_seconds
+        for: 30s
+        labels: {severity: warning}
+        annotations: {summary: Last successful verification is stale, description: Inspect refresh outcomes and evidence availability., runbook: docs/observability.md#serving-unavailable}
+      - alert: MLGuardVerificationFailures
+        expr: sum(increase(mlguard_model_verification_failures_total{reason!="no_champion"}[1m])) >= 3
+        for: 15s
+        labels: {severity: warning}
+        annotations: {summary: Repeated governance verification failures, description: Inspect bounded failure reasons and the audit trail., runbook: docs/observability.md#serving-unavailable}
+      - alert: MLGuardHighInferenceErrorRate
+        expr: (mlguard:inference_5xx:ratio1m > 0.2) and (sum(increase(mlguard_inference_requests_total[1m])) >= 10)
+        for: 30s
+        labels: {severity: warning}
+        annotations: {summary: Elevated inference error ratio, description: Compare HTTP status and refresh metrics., runbook: docs/observability.md#serving-unavailable}
+      - alert: MLGuardSlowModelRefresh
+        expr: mlguard:refresh_duration:p95_2m > 12
+        for: 30s
+        labels: {severity: warning}
+        annotations: {summary: Model verification is slow, description: Inspect resources and MLflow interactions., runbook: docs/observability.md#serving-unavailable}
+      - alert: MLGuardMLflowUnavailable
+        expr: (mlguard_registry_last_observation == 0) and on(job,instance) (increase(mlguard_registry_interactions_total{outcome="failure"}[1m]) >= 2)
+        for: 20s
+        labels: {severity: warning}
+        annotations: {summary: Repeated registry lookup failures, description: Inspect MLflow logs and the internal tracking endpoint., runbook: docs/observability.md#mlflow-unavailable}

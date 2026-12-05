@@ -1,0 +1,46 @@
+services:
+  api:
+    environment:
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+  mlflow:
+    environment:
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+  operator:
+    environment:
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+  prometheus:
+    image: prom/prometheus:v3.13.5@sha256:aafa9d694e6a883c02db516d9f6e5b84e14195f49a2a6456a4cca815edda72b9
+    command: [--config.file=/etc/mlguard/prometheus.yml, --storage.tsdb.path=/prometheus, --storage.tsdb.retention.time=2d, --storage.tsdb.retention.size=256MB]
+    volumes:
+      - ./monitoring/prometheus:/etc/mlguard:ro
+      - metrics:/prometheus
+    ports: ["127.0.0.1:${MLGUARD_PROMETHEUS_PORT:-9090}:9090"]
+    networks: [local]
+    mem_limit: 256m
+    cpus: 0.5
+  grafana:
+    image: grafana/grafana:12.4.16@sha256:982fa6bf18cc38280a30bf08c3b673486067d4805b25a9d4756688a689a993c7
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_password
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+    secrets: [grafana_password]
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["127.0.0.1:${MLGUARD_GRAFANA_PORT:-3000}:3000"]
+    networks: [local]
+    mem_limit: 256m
+    cpus: 0.5
+volumes:
+  metrics:
+secrets:
+  grafana_password:
+    file: ${MLGUARD_GRAFANA_PASSWORD_FILE:?Set MLGUARD_GRAFANA_PASSWORD_FILE to a private local password file}

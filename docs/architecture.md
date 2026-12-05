@@ -55,3 +55,7 @@ requests require fresh evidence and use one internally consistent model version.
 The local Compose operator writes governance state, and the API receives a
 read-only mount. See [model serving](model_serving.md) for diagrams and the
 refresh, outage, and concurrency behavior.
+
+## Operational telemetry
+
+The request boundary and model manager publish bounded metrics in a per-application registry. Prometheus pulls the same `/metrics` endpoint whether inference is ready or blocked. The observed Kubernetes overlay uses dedicated headless DNS discovery while preserving the readiness-filtered inference Service. Grafana consumes the versioned recording rules and dashboards. See the [observability guide](observability.md) for metric semantics and trust boundaries.

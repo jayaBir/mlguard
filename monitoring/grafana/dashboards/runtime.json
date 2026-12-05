@@ -1,0 +1,269 @@
+{
+  "uid": "mlguard-runtime",
+  "title": "MLGuard — Runtime",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Scrape target health",
+      "description": "Scrape target health from live Prometheus samples. Missing samples remain absent.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mlguard-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "up",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mlguard-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Last registry lookup status",
+      "description": "The last alias lookup outcome. This is not an active availability probe.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mlguard-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "mlguard_registry_last_observation",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mlguard-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Process CPU cores",
+      "description": "Process CPU cores from live Prometheus samples. Missing samples remain absent.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mlguard-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(process_cpu_seconds_total[1m])",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mlguard-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Process resident memory",
+      "description": "Resident memory of the scraped process, distinct from container working set.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mlguard-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "process_resident_memory_bytes",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mlguard-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Process uptime",
+      "description": "Process uptime from live Prometheus samples. Missing samples remain absent.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mlguard-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 16
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "time()-process_start_time_seconds",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mlguard-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Observed process restarts",
+      "description": "Changes in process start time for the same target label. A new Pod IP creates a new series.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mlguard-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 16
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "changes(process_start_time_seconds[15m])",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mlguard-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Scrape duration",
+      "description": "Scrape duration from live Prometheus samples. Missing samples remain absent.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mlguard-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "scrape_duration_seconds",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mlguard-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Prometheus TSDB series",
+      "description": "Prometheus TSDB series from live Prometheus samples. Missing samples remain absent.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mlguard-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "prometheus_tsdb_head_series",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mlguard-prometheus"
+          }
+        }
+      ]
+    }
+  ]
+}

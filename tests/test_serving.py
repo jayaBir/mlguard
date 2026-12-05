@@ -1,6 +1,8 @@
 """Public API validation and snapshot-consistent predictions."""
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
+from threading import Event
 from types import SimpleNamespace
 
 import numpy as np
@@ -80,6 +82,171 @@ def serving():
 
 def observation(value=0):
     return dict.fromkeys(reversed(FEATURE_NAMES), value)
+
+
+def test_metrics_separate_requests_observations_and_rejections(serving):
+    client = serving.client
+    row = observation()
+    assert client.post("/predict", json=row).status_code == 200
+    batch = {"observations": [row, row]}
+    assert client.post("/predict/batch", json=batch).status_code == 200
+    assert client.post("/predict", content="{").status_code == 422
+    assert client.post("/predict", content="x" * 2050).status_code == 413
+    assert client.get("/unknown/private-identifier").status_code == 404
+    serving.loader.rev = "changed"
+    assert client.post("/predict", json=row).status_code == 503
+    response = client.get("/metrics")
+    assert response.headers["content-type"].startswith("text/plain; version=")
+    for series in (
+        'mlguard_inference_requests_total{operation="single",status="200"} 1.0',
+        'mlguard_inference_requests_total{operation="batch",status="200"} 1.0',
+        'mlguard_inference_observations_total{operation="batch"} 2.0',
+        'mlguard_inference_observations_total{operation="single"} 1.0',
+        'mlguard_inference_rejections_total{operation="single",reason="invalid_json"} 1.0',
+        'mlguard_inference_rejections_total{operation="single",reason="request_too_large"} 1.0',
+        'mlguard_inference_rejections_total{operation="single",reason="governance_changed"} 1.0',
+        'mlguard_http_requests_total{method="GET",route="unmatched",status="404"} 1.0',
+        "mlguard_admission_state 0.0",
+        "mlguard_cached_model 1.0",
+    ):
+        assert series in response.text
+    assert "private-identifier" not in response.text
+    assert "digest1" not in response.text
+
+
+@pytest.mark.parametrize(
+    ("route", "operation"), [("/predict", "single"), ("/predict/batch", "batch")]
+)
+@pytest.mark.parametrize(
+    ("body", "status", "reason"),
+    [("{", 422, "invalid_json"), ("x" * 2050, 413, "request_too_large")],
+)
+def test_metrics_normalize_early_rejections_with_trailing_slash(
+    serving, route, operation, body, status, reason
+):
+    for path in (route, route + "/"):
+        assert (
+            serving.client.post(path, content=body, follow_redirects=False).status_code
+            == status
+        )
+    metrics = serving.client.get("/metrics").text
+    assert (
+        f'mlguard_http_requests_total{{method="POST",route="{route}",status="{status}"}} 2.0'
+        in metrics
+    )
+    assert (
+        f'mlguard_inference_requests_total{{operation="{operation}",status="{status}"}} 2.0'
+        in metrics
+    )
+    assert (
+        f'mlguard_inference_rejections_total{{operation="{operation}",reason="{reason}"}} 2.0'
+        in metrics
+    )
+    assert f'route="{route}/"' not in metrics
+
+
+def test_metrics_isolate_apps_and_replace_model_identity(serving):
+    assert serving.client.post("/predict", json=observation()).status_code == 200
+    separate = create_app(
+        Settings(refresh_interval=0), lambda _: ModelManager(Loader(), 30)
+    )
+    with TestClient(separate) as client:
+        assert 'operation="single",status="200"} 0.0' in client.get("/metrics").text
+    serving.loader.version = "2"
+    assert serving.manager.refresh()
+    metrics = serving.client.get("/metrics").text
+    assert 'mlguard_loaded_model_info{version="2"} 1.0' in metrics
+    assert 'mlguard_loaded_model_info{version="1"}' not in metrics
+    assert "mlguard_refresh_interruptions_total 1.0" in metrics
+
+
+def test_metrics_count_concurrent_traffic_and_failed_execution(serving, monkeypatch):
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(
+            pool.map(
+                lambda _: (
+                    serving.client.post("/predict", json=observation()).status_code
+                ),
+                range(12),
+            )
+        )
+    assert results == [200] * 12
+
+    def failed(_):
+        raise RuntimeError("private inference details")
+
+    monkeypatch.setattr(serving.loader.model, "predict", failed)
+    assert (
+        serving.client.post(
+            "/predict/batch", json={"observations": [observation()]}
+        ).status_code
+        == 500
+    )
+    metrics = serving.client.get("/metrics").text
+    assert 'mlguard_inference_observations_total{operation="single"} 12.0' in metrics
+    assert 'mlguard_inference_observations_total{operation="batch"} 0.0' in metrics
+    assert (
+        'mlguard_inference_execution_failures_total{operation="batch"} 1.0' in metrics
+    )
+    assert 'mlguard_inference_duration_seconds_count{operation="batch"} 1.0' in metrics
+    assert "private inference details" not in metrics
+
+
+def test_scrape_observes_expiry_without_reading_evidence(serving, monkeypatch):
+    def unexpected_read():
+        pytest.fail("A metrics scrape read governance evidence")
+
+    monkeypatch.setattr(serving.loader, "revision", unexpected_read)
+    monkeypatch.setattr(
+        "mlguard.serving.manager.monotonic", lambda: serving.manager._deadline + 1
+    )
+    result = serving.client.get("/metrics").text
+    assert 'mlguard_serving_state{state="READY"} 1.0' in result
+    assert "mlguard_verification_fresh 0.0" in result
+    assert "mlguard_admission_state 0.0" in result
+    assert 'mlguard_admission_duration_seconds_total{status="blocked"}' in result
+
+
+def test_in_flight_seen_during_model_execution(serving, monkeypatch):
+    entered, released = Event(), Event()
+    predict = serving.loader.model.predict
+
+    def blocked(rows):
+        entered.set()
+        assert released.wait(5)
+        return predict(rows)
+
+    monkeypatch.setattr(serving.loader.model, "predict", blocked)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        prediction = pool.submit(serving.client.post, "/predict", json=observation())
+        try:
+            assert entered.wait(5)
+            assert (
+                "mlguard_http_requests_in_flight 2.0"
+                in serving.client.get("/metrics").text
+            )
+        finally:
+            released.set()
+        assert prediction.result().status_code == 200
+    assert "mlguard_http_requests_in_flight 1.0" in serving.client.get("/metrics").text
+
+
+def test_unexpected_http_500_is_counted_once():
+    app = create_app(Settings(refresh_interval=0), lambda _: ModelManager(Loader(), 30))
+
+    @app.get("/failure-route-private")
+    def fail():
+        raise ValueError("private exception")
+
+    with TestClient(app, raise_server_exceptions=False) as client:
+        assert client.get("/failure-route-private").status_code == 500
+        metrics = client.get("/metrics").text
+    assert (
+        'mlguard_http_requests_total{method="GET",route="unmatched",status="500"} 1.0'
+        in metrics
+    )
+    assert "failure-route-private" not in metrics
+    assert "private exception" not in metrics
 
 
 def test_evidence_loss_blocks_inference_and_leaves_liveness_up(serving, monkeypatch):

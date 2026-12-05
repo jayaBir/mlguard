@@ -1,0 +1,334 @@
+{
+  "uid": "mlguard-api",
+  "title": "MLGuard — Api",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Last HTTP readiness check",
+      "description": "The most recent completed /ready check from this process. No series exists before the first check.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mlguard-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "mlguard_readiness_observed",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mlguard-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "HTTP requests per second",
+      "description": "HTTP requests per second from live Prometheus samples. Missing samples remain absent.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mlguard-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "mlguard:http_requests:rate1m",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mlguard-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Successful inference requests",
+      "description": "Successful inference requests from live Prometheus samples. Missing samples remain absent.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mlguard-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "mlguard:inference_requests:rate1m",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mlguard-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Successful observations",
+      "description": "Successful observations from live Prometheus samples. Missing samples remain absent.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mlguard-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "mlguard:observations:rate1m",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mlguard-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "HTTP statuses",
+      "description": "HTTP statuses from live Prometheus samples. Missing samples remain absent.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mlguard-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 16
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by(status) (rate(mlguard_http_requests_total[1m]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mlguard-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Validation rejections",
+      "description": "Validation rejections from live Prometheus samples. Missing samples remain absent.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mlguard-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 16
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "mlguard:validation_rejections:rate1m",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mlguard-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Inference 503 ratio",
+      "description": "Inference 503 ratio from live Prometheus samples. Missing samples remain absent.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mlguard-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "mlguard:inference_503:ratio1m",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mlguard-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Inference HTTP latency",
+      "description": "p50, p95 and p99 of end-to-end inference HTTP duration. Quantiles are histogram estimates.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mlguard-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{__name__=~\"mlguard:inference_http_latency:p(50|95|99)_1m\"}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mlguard-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "Model execution p95",
+      "description": "Approved model execution latency excludes parsing and governance admission.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mlguard-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 32
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95,sum by(le,operation)(rate(mlguard_inference_duration_seconds_bucket[1m])))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mlguard-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "title": "Batch size distribution",
+      "description": "Rate of successful batches by cumulative size bucket. Each observation contributes to all applicable upper bounds.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mlguard-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 32
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (le) (rate(mlguard_inference_batch_size_bucket[1m]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mlguard-prometheus"
+          },
+          "legendFormat": "≤ {{le}} observations"
+        }
+      ]
+    }
+  ]
+}

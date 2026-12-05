@@ -157,3 +157,7 @@ A dirty checkout can contain changes absent from the recorded commit. Verify
 model files against their recorded SHA-256 before loading them from a trusted
 source. See the [architecture notes](docs/architecture.md) for verification
 and Joblib trust requirements.
+
+## Observability
+
+See the [local observability guide](docs/observability.md) for Prometheus, Grafana, and the optional Compose and Minikube monitoring deployments.

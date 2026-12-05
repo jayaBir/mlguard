@@ -138,3 +138,7 @@ The final Pod sample showed zero container restarts and no OOM kills. No `Failed
 The complete Python 3.13 suite on the Phase 4 implementation commit passed 134 tests on Windows and 132 on Linux. Linux skipped the committed export test because Git was absent and the Kustomize render test because kubectl was absent. Both passed on Windows. The corrective change passed all 16 targeted Kubernetes tests, and the full in-cluster workflow ran from its committed image. Native baseline training completed with 0.9825 accuracy and 0.9954 ROC-AUC and verified clean implementation-commit provenance. The isolated Compose run on the corrective image passed explicit bootstrap, all six gates, single and batch inference, and state persistence after both containers were recreated.
 
 For Phase 5 planning, use four CPUs and 4 GiB allocated to the node as an initial estimate and verify adequate host headroom first. Reassess after measuring metrics ingestion, retention, and dashboard workloads. An isolated Docker engine or a larger host is appropriate when the current node already shows control-plane timeouts. These are planning estimates, and Phase 4 does not deploy observability components.
+
+## Optional monitoring
+
+The observed overlay adds Prometheus and Grafana and a separate headless metrics Service for unready API Pods. See the [observability guide](observability.md) for the supported verification profile, resource limits, local access, and alert runbooks.

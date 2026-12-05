@@ -12,7 +12,20 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 SCOPE = "mlguard"
-PROFILES = frozenset({"mlguard", "mlguard-final", "mlguard-final-retry"})
+OBSERVED_PROFILES = frozenset(
+    {"mlguard-observed", "mlguard-observed-retry", "mlguard-observed-final"}
+)
+PROFILES = (
+    frozenset(
+        {
+            "mlguard",
+            "mlguard-final",
+            "mlguard-final-retry",
+            "mlguard-closure",
+        }
+    )
+    | OBSERVED_PROFILES
+)
 IMAGE = re.compile(r"[a-z0-9][a-z0-9./_-]*:[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
 
 
@@ -111,17 +124,27 @@ def pin_image(spec: dict, image: str) -> None:
             item["image"] = image
 
 
-def render(image: str, *, phase3_compatible: bool = False) -> list[dict]:
+def render(
+    image: str, *, phase3_compatible: bool = False, observed: bool = False
+) -> list[dict]:
+    overlay = "observed" if observed else "local"
     output = subprocess.check_output(
-        ["kubectl", "kustomize", str(ROOT / "k8s/overlays/local")],
+        ["kubectl", "kustomize", str(ROOT / "k8s/overlays" / overlay)],
         encoding="utf-8",
         timeout=30,
     )
     docs = list(yaml.safe_load_all(output))
     for doc in docs:
-        if doc["kind"] in {"Deployment", "StatefulSet"}:
+        if doc["kind"] in {"Deployment", "StatefulSet"} and doc["metadata"]["name"] in {
+            "api",
+            "mlflow",
+        }:
             pin_image(doc["spec"]["template"]["spec"], image)
-        if phase3_compatible and doc["kind"] == "ConfigMap":
+        if (
+            phase3_compatible
+            and doc["kind"] == "ConfigMap"
+            and "MLGUARD_TRUST_KUBERNETES" in doc.get("data", {})
+        ):
             data = doc["data"]
             for key in ("MLGUARD_TRUST_KUBERNETES", "MLGUARD_SERVING_ALLOW_KUBERNETES"):
                 del data[key]
@@ -170,6 +193,7 @@ def deploy(
     image: str,
     *,
     phase3_compatible: bool = False,
+    observed: bool = False,
     timings: dict | None = None,
 ) -> str:
     cluster.verify()
@@ -178,7 +202,7 @@ def deploy(
         != "k8s.io/minikube-hostpath"
     ):
         raise RuntimeError("Expected the local Minikube host-path provisioner")
-    docs = render(image, phase3_compatible=phase3_compatible)
+    docs = render(image, phase3_compatible=phase3_compatible, observed=observed)
     started = time.monotonic()
     revision = load_image(cluster, image)
     if timings is not None:
@@ -195,15 +219,31 @@ def deploy(
     cluster.run("apply", "-f", "-", data=yaml.safe_dump(namespace))
     manifest = yaml.safe_dump_all(resources)
     cluster.run("apply", "--dry-run=server", "-f", "-", data=manifest)
+    monitoring = []
+    if observed:
+        application_names = {
+            (doc["kind"], doc["metadata"]["name"])
+            for doc in render(image, phase3_compatible=phase3_compatible)
+        }
+        application = []
+        for resource in resources:
+            identity = (resource["kind"], resource["metadata"]["name"])
+            (application if identity in application_names else monitoring).append(
+                resource
+            )
+        manifest = yaml.safe_dump_all(application)
     cluster.run("apply", "-f", "-", data=manifest)
+    rollout_timeout = 420 if observed else 240
     cluster.run(
         "rollout",
         "status",
         "statefulset/mlflow",
-        "--timeout=240s",
+        f"--timeout={rollout_timeout}s",
         "--request-timeout=0",
-        timeout=255,
+        timeout=rollout_timeout + 15,
     )
+    if monitoring:
+        cluster.run("apply", "-f", "-", data=yaml.safe_dump_all(monitoring))
     return revision
 
 
@@ -217,6 +257,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     scope_options(parser)
     parser.add_argument("--render", action="store_true")
+    parser.add_argument("--observed", action="store_true")
     parser.add_argument(
         "--phase3-compatible",
         action="store_true",
@@ -228,11 +269,22 @@ def main() -> None:
         if args.render:
             print(
                 yaml.safe_dump_all(
-                    render(args.image, phase3_compatible=args.phase3_compatible)
+                    render(
+                        args.image,
+                        phase3_compatible=args.phase3_compatible,
+                        observed=args.observed,
+                    )
                 )
             )
         else:
-            print(deploy(cluster, args.image, phase3_compatible=args.phase3_compatible))
+            print(
+                deploy(
+                    cluster,
+                    args.image,
+                    phase3_compatible=args.phase3_compatible,
+                    observed=args.observed,
+                )
+            )
     except subprocess.CalledProcessError as exc:
         parser.exit(1, (exc.stderr or str(exc)) + "\n")
 

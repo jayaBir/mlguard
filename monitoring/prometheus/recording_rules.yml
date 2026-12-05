@@ -1,0 +1,37 @@
+groups:
+  - name: mlguard-recording
+    rules:
+      - record: mlguard:http_requests:rate1m
+        expr: sum(rate(mlguard_http_requests_total[1m]))
+      - record: mlguard:http_5xx:ratio1m
+        expr: sum(rate(mlguard_http_requests_total{status=~"5.."}[1m])) / (sum(rate(mlguard_http_requests_total[1m])) > 0)
+      - record: mlguard:inference_requests:rate1m
+        expr: sum(rate(mlguard_inference_requests_total{status="200"}[1m]))
+      - record: mlguard:observations:rate1m
+        expr: sum(rate(mlguard_inference_observations_total[1m]))
+      - record: mlguard:inference_success:ratio1m
+        expr: sum(rate(mlguard_inference_requests_total{status="200"}[1m])) / (sum(rate(mlguard_inference_requests_total[1m])) > 0)
+      - record: mlguard:inference_5xx:ratio1m
+        expr: sum(rate(mlguard_inference_requests_total{status=~"5.."}[1m])) / (sum(rate(mlguard_inference_requests_total[1m])) > 0)
+      - record: mlguard:inference_503:ratio1m
+        expr: sum(rate(mlguard_inference_requests_total{status="503"}[1m])) / (sum(rate(mlguard_inference_requests_total[1m])) > 0)
+      - record: mlguard:validation_rejections:rate1m
+        expr: sum(rate(mlguard_inference_requests_total{status=~"413|422"}[1m]))
+      - record: mlguard:inference_http_latency:p50_1m
+        expr: histogram_quantile(0.50, sum by (le) (rate(mlguard_http_request_duration_seconds_bucket{route=~"/predict(/batch)?",method="POST"}[1m])))
+      - record: mlguard:inference_http_latency:p95_1m
+        expr: histogram_quantile(0.95, sum by (le) (rate(mlguard_http_request_duration_seconds_bucket{route=~"/predict(/batch)?",method="POST"}[1m])))
+      - record: mlguard:inference_http_latency:p99_1m
+        expr: histogram_quantile(0.99, sum by (le) (rate(mlguard_http_request_duration_seconds_bucket{route=~"/predict(/batch)?",method="POST"}[1m])))
+      - record: mlguard:refresh_duration:mean2m
+        expr: sum(rate(mlguard_model_refresh_duration_seconds_sum[2m])) / (sum(rate(mlguard_model_refresh_duration_seconds_count[2m])) > 0)
+      - record: mlguard:refresh_duration:p95_2m
+        expr: histogram_quantile(0.95, sum by (le) (rate(mlguard_model_refresh_duration_seconds_bucket[2m])))
+      - record: mlguard:refresh_failures:rate1m
+        expr: sum(rate(mlguard_model_refresh_total{outcome="failure"}[1m]))
+      - record: mlguard:admission_observed:ratio2m
+        expr: avg(avg_over_time(mlguard_admission_state[2m]))
+      - record: mlguard:admission_duration:ratio2m
+        expr: sum(rate(mlguard_admission_duration_seconds_total{status="eligible"}[2m])) / (sum(rate(mlguard_admission_duration_seconds_total[2m])) > 0)
+      - record: mlguard:verification_age:seconds
+        expr: time() - mlguard_last_successful_verification_timestamp_seconds
