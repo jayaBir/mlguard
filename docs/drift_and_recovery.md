@@ -277,3 +277,46 @@ For a fresh isolated project with only its bootstrap champion, run
 /app/scripts/demo_recovery.py --confirm-isolated` after starting MLflow and
 the API. For the earlier development image, the local source script was piped
 to `python - --confirm-isolated` inside its one-shot operator container.
+
+## Committed-source closure verification
+
+The implementation commit was `611722aefffc04a5ea4af8f311329b2f0b0e8163`.
+The standard Git-archive build produced `mlguard-local:phase6-611722a` with
+OCI revision matching that commit and image ID
+`sha256:df380f7011ff0eb0fd834ece8dd792584b7dcc7e1a7e87e1966e8d292bc058a7`.
+The API and MLflow containers ran that exact image ID. The embedded verified
+evidence covered 90 committed files. Its context digest was
+`bcf6b94a0926e044434bf075984d1b4fdc51dd8f56eb0eb4f5964c2e97c64dcf`.
+Bootstrap recorded `verified_committed_source` and `git_dirty: false` and
+passed all six gates.
+
+Fresh isolated project `mlguard-observed-0a303fcebc` exposed liveness before
+bootstrap and reported insufficient evidence at 16 observations. One completed
+128-observation reference-like window was normal, with zero affected features
+and prediction PSI 0.0043. Two distinct shifted windows each affected 30
+features and had prediction PSI 1.8192. All three reports carried the same
+sealed reference digest
+`0a69f8005de3dace4617be334199b8702e86843d31dc981a468eb8e4b16c8b3d`.
+Prometheus and the Grafana datasource each returned 30 feature PSI series.
+The sustained alert fired and resolved after API recreation. Reports survived
+recreation. The original champion retained its alias throughout the drift exercise.
+
+The operator approved and promoted version 2 and compared it with version 1 on
+one explicitly synthetic labelled cohort. Malignant F1 was 0.3881 for version 2
+and 1.0000 for version 1. Authorization used the existing protected lifecycle
+and restored version 1. The live metrics trace recorded zero open observations
+and zero carried feature series for version 2. After rollback, version 1 had one
+new observation and zero carried feature series. Incident
+`232541cd030f4963a8adaa062b01bcac` resolved against audit action
+`d0e20425fe6d46afa7610084082b3cbf` after successful inference. A fresh operator
+verified the four persisted incident events. The project volumes and local
+report were retained.
+
+Windows Python 3.13.5 passed 156 tests in 553.98 seconds. The committed Linux
+image passed 42 focused tests and skipped the rendering test because the image
+has no kubectl. Windows performed Kustomize rendering and verified all four
+dashboards and the service and mount contracts. Both Python runs emitted one
+Starlette TestClient deprecation warning. Ruff, dependency integrity, Git
+whitespace, the native baseline, both policy fingerprints and pinned promtool
+checks passed. The native baseline recorded the implementation commit and
+`git_dirty: false`. See the roadmap for the deferred live Kubernetes checks.
