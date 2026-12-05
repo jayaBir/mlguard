@@ -1,5 +1,6 @@
 """Explicit registration, evaluation, promotion, and rollback operations."""
 
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -238,6 +239,14 @@ def _expected_champion(client: MlflowClient, audit: Evidence) -> str | None:
     return incumbent
 
 
+@dataclass(frozen=True)
+class RecoveryGuard:
+    incumbent: str
+    incumbent_digest: str
+    target_digest: str
+    expires_at: datetime
+
+
 def change_champion(
     client: MlflowClient,
     audit: Audit,
@@ -247,6 +256,7 @@ def change_champion(
     version: str,
     actor: str,
     reason: str,
+    recovery_guard: RecoveryGuard | None = None,
 ) -> dict:
     """Make and confirm an explicitly approved registry change under a writer lock."""
     if (
@@ -263,6 +273,10 @@ def change_champion(
             raise GovernanceError(
                 "Multiple unresolved intents require manual reconciliation"
             )
+        if recovery_guard is not None and (pending or operation != "rollback"):
+            raise GovernanceError(
+                "Recovery requires rollback with no pending governance intents"
+            )
         if pending:
             _reconcile(client, audit, pending[0])
         event = {
@@ -278,6 +292,10 @@ def change_champion(
         attempted_write = False
         try:
             incumbent = _expected_champion(client, audit)
+            if recovery_guard is not None and (
+                incumbent != recovery_guard.incumbent or audit.approval(version) is None
+            ):
+                raise GovernanceError("Recovery champion or approval changed")
             event["previous_champion"] = incumbent
             audit.append(
                 {**event, "type": f"{operation}_attempt", "outcome": "REQUESTED"}
@@ -314,6 +332,11 @@ def change_champion(
                     audit.append(result)
                     return result
                 current = inspect_candidate(client, incumbent, policy, audit)
+                if (
+                    recovery_guard is not None
+                    and current["artifact"]["sha256"] != recovery_guard.incumbent_digest
+                ):
+                    raise GovernanceError("Recovery incumbent identity changed")
                 if verified["context"] != current["context"]:
                     raise GovernanceError(
                         "Rollback target is incompatible with the current champion cohort"
@@ -334,12 +357,26 @@ def change_champion(
                     )
                 artifact = fresh["artifact"]
                 context = fresh["context"]
+            if recovery_guard is not None and (
+                artifact["sha256"] != recovery_guard.target_digest
+                or datetime.now(UTC) >= recovery_guard.expires_at
+            ):
+                raise GovernanceError(
+                    "Recovery target identity changed or authorization expired"
+                )
             if champion(client) != incumbent:
                 raise GovernanceError("Champion changed during verification")
             audit.append({**event, "type": f"{operation}_intent", "outcome": "PENDING"})
             attempted_write = True
             if champion(client) != incumbent:
                 raise GovernanceError("Champion changed after intent was recorded")
+            if (
+                recovery_guard is not None
+                and datetime.now(UTC) >= recovery_guard.expires_at
+            ):
+                raise GovernanceError(
+                    "Recovery authorization expired before alias mutation"
+                )
             _set_champion(client, version)
             result = {
                 **event,

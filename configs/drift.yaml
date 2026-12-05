@@ -1,0 +1,16 @@
+id: mlguard-development-drift
+version: "1"
+reference_method: training-partition-v1
+histogram_bins: 10
+min_reference: 100
+min_current: 100
+window_size: 128
+max_retained: 256
+psi_warning: 0.10
+psi_critical: 0.25
+ks_alpha: 0.05
+ks_effect: 0.15
+prediction_warning: 0.10
+prediction_critical: 0.25
+sustained_windows: 2
+smoothing: 0.5

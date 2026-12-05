@@ -11,6 +11,7 @@ from mlflow.exceptions import MlflowException
 from mlflow.tracking import MlflowClient
 from sklearn.pipeline import Pipeline
 
+from mlguard.drift.reference import REFERENCE_FILE, verify_reference
 from mlguard.governance.audit import EvidenceReader
 from mlguard.governance.gates import inspect_model, schema_check
 from mlguard.governance.lifecycle import GovernanceError, approved_champion
@@ -41,6 +42,7 @@ class ModelSnapshot:
     loaded_at: datetime
     verified_at: datetime
     revision: str | None
+    drift_reference: dict | None = None
 
 
 class ChampionLoader:
@@ -160,6 +162,13 @@ class ChampionLoader:
                 model, checks = inspect_model(root, metadata)
                 if schema_check(checks, dataset, self.policy).status != "PASS":
                     raise ServingError("model_schema_invalid")
+                reference = None
+                if (root / REFERENCE_FILE).is_file():
+                    try:
+                        reference = read_json(root / REFERENCE_FILE)
+                        verify_reference(reference, metadata)
+                    except (ValueError, KeyError, TypeError):
+                        reference = None
                 now = datetime.now(UTC)
                 snapshot = ModelSnapshot(
                     model=model,
@@ -179,6 +188,7 @@ class ChampionLoader:
                     loaded_at=now,
                     verified_at=now,
                     revision=evidence.revision,
+                    drift_reference=reference,
                 )
 
         # Check the exact version again; check the alias between two fresh local snapshots.

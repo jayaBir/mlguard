@@ -36,3 +36,13 @@ groups:
         for: 20s
         labels: {severity: warning}
         annotations: {summary: Repeated registry lookup failures, description: Inspect MLflow logs and the internal tracking endpoint., runbook: docs/observability.md#mlflow-unavailable}
+      - alert: MLGuardSustainedDrift
+        expr: mlguard_drift_consecutive_critical_windows >= on(job,instance) group_left mlguard_drift_sustained_threshold
+        for: 25s
+        labels: {severity: warning}
+        annotations: {summary: Sustained distribution drift, description: Investigate recent completed windows and collect labels before considering recovery.}
+      - alert: MLGuardDriftEvaluationFailed
+        expr: increase(mlguard_drift_evaluations_total{outcome="failure"}[5m]) > 0
+        for: 15s
+        labels: {severity: warning}
+        annotations: {summary: Drift evaluation failed, description: Inspect detector configuration and report storage.}

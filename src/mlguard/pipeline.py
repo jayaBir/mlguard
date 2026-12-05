@@ -22,6 +22,7 @@ from mlguard.data.cohort import development_split
 from mlguard.data.ingestion import FEATURE_NAMES, TARGET_LABELS, load_dataset
 from mlguard.data.preprocessing import split_dataset
 from mlguard.data.validation import ValidationReport, validate_dataset
+from mlguard.drift.reference import REFERENCE_FILE, build_reference
 from mlguard.integrity import model_sha256
 from mlguard.models.evaluation import evaluate_model
 from mlguard.models.training import train_model
@@ -223,6 +224,9 @@ def run_training(
         if manifest is not None:
             documents["split_manifest.json"] = manifest
             metadata["split_fingerprint"] = manifest["split_fingerprint"]
+            documents[REFERENCE_FILE] = build_reference(
+                split.train_features, model, manifest, run_id
+            )
 
         def capture(path: Path) -> None:
             if candidate_capture is not None:

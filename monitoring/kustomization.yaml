@@ -12,4 +12,4 @@ configMapGenerator:
   - name: grafana-provider
     files: [grafana/provisioning/dashboards/mlguard.yml]
   - name: grafana-dashboards
-    files: [grafana/dashboards/api.json, grafana/dashboards/governance.json, grafana/dashboards/runtime.json]
+    files: [grafana/dashboards/api.json, grafana/dashboards/governance.json, grafana/dashboards/runtime.json, grafana/dashboards/drift.json]

@@ -145,3 +145,5 @@ Phase 9 integrated verification must close the following outstanding criteria:
 - Recreate Grafana and verify all three provisioned dashboards and live datasource queries.
 
 The exception reflects the local resource constraints recorded above. In the committed-image run, CPU pressure reached 93.52% in a ten-second sample, Windows had approximately 673 MiB free during image import, and Kubernetes API reads experienced TLS handshake timeouts. Keep the deferred checks open until Phase 9 verifies them. See the [roadmap](roadmap.md).
+
+See the [drift and recovery guide](drift_and_recovery.md) for Phase 6 evidence, operator commands and verification scope.

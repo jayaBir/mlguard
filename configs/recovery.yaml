@@ -1,0 +1,7 @@
+id: mlguard-development-recovery
+version: "1"
+validity_seconds: 900
+minimum_labels: 100
+minimum_f1_improvement: 0.05
+minimum_reference_f1_loss: 0.05
+minimum_critical_windows: 2

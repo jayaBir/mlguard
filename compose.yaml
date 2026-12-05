@@ -6,6 +6,8 @@ x-operator-env: &operator-env
   MLGUARD_SERVING_ALLOW_COMPOSE: "true"
   MLGUARD_SERVING_AUDIT_PATH: /state/governance/audit.sqlite
   MLGUARD_TRAIN_ARTIFACTS: /state/training
+  MLGUARD_DRIFT_REPORTS: /state/drift/reports
+  MLGUARD_INCIDENTS: /state/drift/incidents.sqlite
 
 services:
   mlflow:
@@ -31,7 +33,8 @@ services:
       MLGUARD_SERVING_ALLOW_COMPOSE: "true"
       MLGUARD_SERVING_AUDIT_PATH: /state/governance/audit.sqlite
       MLGUARD_SERVING_ENVIRONMENT: compose
-    volumes: ["governance:/state/governance:ro"]
+      MLGUARD_DRIFT_REPORTS: /state/drift/reports
+    volumes: ["governance:/state/governance:ro", "drift:/state/drift"]
     ports: ["127.0.0.1:${MLGUARD_API_PORT:-8000}:8000"]
     networks: [local]
     read_only: true
@@ -48,7 +51,7 @@ services:
     image: ${MLGUARD_IMAGE:-mlguard-local:phase3}
     entrypoint: ["python", "-m", "mlguard.cli"]
     environment: *operator-env
-    volumes: ["governance:/state/governance", "training:/state/training"]
+    volumes: ["governance:/state/governance", "training:/state/training", "drift:/state/drift"]
     networks: [local]
     depends_on:
       mlflow:
@@ -57,6 +60,7 @@ services:
 volumes:
   tracking:
   governance:
+  drift:
   training:
 
 networks:

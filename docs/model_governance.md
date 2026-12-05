@@ -98,3 +98,5 @@ The Phase 3 [serving API](model_serving.md) reads this same audit database
 through SQLite's read-only mode. Serving snapshots bind the approved alias and
 signature to the verified package. Promotion, rollback and recovery remain
 operator actions through the governance CLI.
+
+See the [drift and recovery guide](drift_and_recovery.md) for Phase 6 evidence, operator commands and verification scope.

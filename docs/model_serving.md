@@ -178,3 +178,5 @@ Use the actual source values for the development test build. The Compose demo bu
 If startup is unavailable, inspect `/ready`, container logs and the selected audit path first. Confirm the API and operator use the same audit storage and that MLflow is reachable from the API network. For an unauthorized alias restore the last audited version through a trusted operator action and allow refresh to verify it. If an interrupted lifecycle left a pending intent, use the Phase 2 operator workflow for recovery. Inspect the [governance guide](model_governance.md) before changing registry state. Automatic recovery remains future work.
 
 The [observability guide](observability.md) describes the optional Prometheus and Grafana deployment, inference metrics, and strict refresh measurements.
+
+See the [drift and recovery guide](drift_and_recovery.md) for Phase 6 evidence, operator commands and verification scope.

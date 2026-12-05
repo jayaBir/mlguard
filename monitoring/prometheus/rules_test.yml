@@ -36,3 +36,21 @@ tests:
       - eval_time: 35s
         alertname: MLGuardServingUnavailable
         exp_alerts: []
+  - interval: 5s
+    input_series:
+      - series: 'mlguard_drift_consecutive_critical_windows{job="mlguard",instance="api:8000",kind="feature"}'
+        values: '0 1 1 2+0x8 0+0x4'
+      - series: 'mlguard_drift_sustained_threshold{job="mlguard",instance="api:8000"}'
+        values: '2+0x16'
+    alert_rule_test:
+      - eval_time: 35s
+        alertname: MLGuardSustainedDrift
+        exp_alerts: []
+      - eval_time: 40s
+        alertname: MLGuardSustainedDrift
+        exp_alerts:
+          - exp_labels: {job: mlguard, instance: "api:8000", kind: feature, severity: warning}
+            exp_annotations: {summary: Sustained distribution drift, description: Investigate recent completed windows and collect labels before considering recovery.}
+      - eval_time: 60s
+        alertname: MLGuardSustainedDrift
+        exp_alerts: []

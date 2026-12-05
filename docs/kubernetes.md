@@ -142,3 +142,5 @@ For Phase 5 planning, use four CPUs and 4 GiB allocated to the node as an initia
 ## Optional monitoring
 
 The observed overlay adds Prometheus and Grafana and a separate headless metrics Service for unready API Pods. See the [observability guide](observability.md) for the supported verification profile, resource limits, local access, and alert runbooks.
+
+See the [drift and recovery guide](drift_and_recovery.md) for Phase 6 evidence, operator commands and verification scope.
