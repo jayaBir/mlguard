@@ -15,9 +15,12 @@
 ## Phase 9 live Phase 6 Kubernetes verification
 
 - Bootstrap a reference-bearing candidate from a verified committed image.
-- Collect live observations through inference and verify drift detection.
+- Collect live model-specific observations through inference and verify feature and prediction drift telemetry.
 - Verify the fourth Grafana dashboard against live datasource telemetry.
 - Exercise sustained drift alert pending, firing and resolution.
-- Explicitly authorize recovery through isolated Kubernetes operator Jobs.
-- Verify incident history, governance audit evidence and restored inference.
+- Verify recovery CLI integration with the Kubernetes operator command allowlist.
+- Verify secure serving-endpoint checks for recovery.
+- Execute an explicitly authorized rollback through isolated Kubernetes operator Jobs.
+- Verify incident evidence storage and accessibility across operator Jobs.
+- Verify governance audit evidence and restored model identity through inference.
 - Export completed reports before replacing the API Pod and verify the recreation boundary. Pod-local reports are lost on replacement. Choose persistent storage only if the integrated workflow requires it.
