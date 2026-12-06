@@ -59,3 +59,5 @@ refresh, outage, and concurrency behavior.
 ## Operational telemetry
 
 The request boundary and model manager publish bounded metrics in a per-application registry. Prometheus pulls the same `/metrics` endpoint whether inference is ready or blocked. The observed Kubernetes overlay uses dedicated headless DNS discovery while preserving the readiness-filtered inference Service. Grafana consumes the versioned recording rules and dashboards. See the [observability guide](observability.md) for metric semantics and trust boundaries.
+
+See the [drift and recovery guide](drift_and_recovery.md) for Phase 6 evidence, operator commands and verification scope.

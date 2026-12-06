@@ -6,9 +6,11 @@ import logging
 import os
 from collections.abc import Callable
 from contextlib import asynccontextmanager
+from pathlib import Path
 from time import monotonic
 from uuid import uuid4
 
+import yaml
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
@@ -17,6 +19,8 @@ from starlette.concurrency import run_in_threadpool
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from mlguard.data.ingestion import FEATURE_NAMES, TARGET_LABELS
+from mlguard.drift.detector import load_policy as load_drift_policy
+from mlguard.drift.windows import Windows
 from mlguard.governance.audit import EvidenceReader
 from mlguard.governance.policy import load_policy
 from mlguard.logging_utils import configure_logging
@@ -196,6 +200,18 @@ def create_app(
         app.state.settings = config
         manager = app.state.manager = manager_factory(config)
         manager.attach_metrics(metrics)
+        policy_path = Path(os.environ.get("MLGUARD_DRIFT_POLICY", "configs/drift.yaml"))
+        try:
+            drift_policy = load_drift_policy(policy_path)
+        except (ValueError, OSError, yaml.YAMLError):
+            LOGGER.warning("Drift policy unavailable", extra={"stage": "drift"})
+            drift_policy = None
+        app.state.drift = drift = Windows(
+            drift_policy,
+            Path(os.environ.get("MLGUARD_DRIFT_REPORTS", ".mlguard/drift/reports")),
+            metrics.registry,
+        )
+        manager.on_snapshot = drift.activate
         stop = asyncio.Event()
 
         async def refresh_loop(immediate: bool) -> None:
@@ -227,6 +243,7 @@ def create_app(
                 stop.set()
                 if task is not None:
                     await task
+                await run_in_threadpool(drift.close)
                 LOGGER.info("API stopped", extra={"stage": "serving"})
 
     app = FastAPI(
@@ -312,6 +329,15 @@ def create_app(
             except Exception as exc:
                 metrics.execution_failures.labels(operation).inc()
                 raise ServingError("inference_failed", 500) from exc
+        drift = request.app.state.drift
+        try:
+            drift.collect(
+                snapshot,
+                rows,
+                [prediction.predicted_class for prediction in predictions],
+            )
+        except Exception:
+            drift.failures.inc()
         request.state.observations = len(predictions)
         return predictions
 

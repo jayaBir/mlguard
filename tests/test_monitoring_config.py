@@ -23,6 +23,7 @@ def test_grafana_dashboards_use_the_provisioned_datasource():
         "mlguard-api",
         "mlguard-governance",
         "mlguard-runtime",
+        "mlguard-drift",
     }
     for view in dashboards:
         assert all(

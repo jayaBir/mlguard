@@ -26,7 +26,7 @@ COPY --from=builder /install/ /usr/local/
 COPY configs ./configs
 COPY scripts ./scripts
 RUN groupadd --gid 10001 mlguard && useradd --uid 10001 --gid mlguard --create-home mlguard \
-    && install -d -o mlguard -g mlguard /state/tracking /state/governance /state/training \
+    && install -d -o mlguard -g mlguard /state/tracking /state/governance /state/training /state/drift \
     && python -c 'import importlib.metadata as m, json, os; from pathlib import Path; Path("build-provenance.json").write_text(json.dumps(dict(commit=os.environ["SOURCE_COMMIT"], branch=os.environ["SOURCE_BRANCH"], dirty=os.environ["SOURCE_DIRTY"], method=os.environ["SOURCE_METHOD"], created=os.environ["IMAGE_CREATED"], version=m.version("mlguard"))),encoding="utf-8")'
 USER 10001:10001
 EXPOSE 8000

@@ -161,3 +161,5 @@ and Joblib trust requirements.
 ## Observability
 
 See the [local observability guide](docs/observability.md) for Prometheus, Grafana, and the optional Compose and Minikube monitoring deployments.
+
+See the [drift and recovery guide](docs/drift_and_recovery.md) for sealed model references, drift telemetry and explicit recovery.

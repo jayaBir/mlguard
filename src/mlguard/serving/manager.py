@@ -31,6 +31,7 @@ class ModelManager:
 
     def __init__(self, loader: Loader, max_age: float) -> None:
         self.loader = loader
+        self.on_snapshot = None
         self.max_age = max_age
         self._lock = Lock()
         self._state = State.STARTING
@@ -149,6 +150,8 @@ class ModelManager:
                 self._finish_refresh("failure", started)
                 return False
             self._cached = snapshot
+            if self.on_snapshot is not None:
+                self.on_snapshot(snapshot)
             self._deadline = deadline
             self._verified = snapshot.verified_at.timestamp()
             self._transition(State.READY, "verified")

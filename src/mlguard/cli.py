@@ -20,8 +20,13 @@ def main(argv: list[str] | None = None) -> int:
     train.add_argument(
         "--config", type=Path, required=True, help="Path to the training YAML"
     )
+    from mlguard.drift import commands as drift_commands
+
     add_commands(commands)
+    drift_commands.add_commands(commands)
     args = parser.parse_args(argv)
+    if args.command in drift_commands.COMMANDS:
+        return drift_commands.run(args)
     if args.command != "train":
         with configure_logging():
             return execute(args)
