@@ -180,3 +180,5 @@ If startup is unavailable, inspect `/ready`, container logs and the selected aud
 The [observability guide](observability.md) describes the optional Prometheus and Grafana deployment, inference metrics, and strict refresh measurements.
 
 See the [drift and recovery guide](drift_and_recovery.md) for Phase 6 evidence, operator commands and verification scope.
+
+To deploy against Terraform-managed external Docker resources, use the optional Compose overrides in the [infrastructure guide](infrastructure.md).

@@ -1,0 +1,4 @@
+environment   = "example"
+monitoring    = true
+foundation_id = "00000000000000000000000000000000"
+docker_host   = "npipe:////./pipe/dockerDesktopLinuxEngine"
