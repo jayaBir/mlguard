@@ -118,8 +118,25 @@ The API returned liveness 200 and readiness 503 before bootstrap. The operator e
 
 A separate teardown check rejected destroy planning for the application environment. All five application volumes remained present, and the final unrelated inventory matched the earlier snapshot.
 
-Application verification used the previously verified Phase 6 image ID `sha256:df380f7011ff0eb0fd834ece8dd792584b7dcc7e1a7e87e1966e8d292bc058a7`. The running API and MLflow identities matched that image, and the OCI revision and bootstrap provenance both recorded `611722aefffc04a5ea4af8f311329b2f0b0e8163` with clean committed-source evidence. The infrastructure checkout had base SHA `b3cf205f310a5f8096ffcbf2a3a4876405a7400b` and uncommitted Phase 7 changes. The local replay evidence is in `.mlguard/terraform/demo-8562d08512.json`. A Phase 7 committed-source image requires separate commit authorization.
+Application verification used the previously verified Phase 6 image ID `sha256:df380f7011ff0eb0fd834ece8dd792584b7dcc7e1a7e87e1966e8d292bc058a7`. The running API and MLflow identities matched that image, and the OCI revision and bootstrap provenance both recorded `611722aefffc04a5ea4af8f311329b2f0b0e8163` with clean committed-source evidence. The infrastructure checkout had base SHA `b3cf205f310a5f8096ffcbf2a3a4876405a7400b` and uncommitted Phase 7 changes. The local replay evidence is in `.mlguard/terraform/demo-8562d08512.json`. The final Phase 7 committed-source run is recorded below.
 
 Terraform enforces backend locking and rejects saved plans when their state lineage or serial is stale. The provisioning helper adds Docker engine and ownership checks, reviewed-action checks, attached-container checks and the disposable-only destroy guard. The module has no Terraform-native prevent_destroy lifecycle rule. A trusted operator with direct Terraform CLI access and the backend and inputs can bypass the helper and destroy application resources. Use the helper for lifecycle operations.
 
 The recorded provider lock includes package hashes for Windows AMD64 and Linux AMD64: h1:5Ja6Ls3U05S22eICsWOoJSbkOfNIbvCwtgylDlywZ/w= and h1:HzzytbpOhZJuIsTJsxq0iN/mtrTkktS+goYm0+fBV9o=. Terraform generated these from the provider registry.
+
+## Final Phase 7 committed-source verification
+
+The implementation commit and OCI revision were `127611f3c923b6ad4ada25d2eaf886094ec5f505`. The standard Git-archive build produced image `mlguard-local:phase7-127611f` with ID `sha256:cf02d104de4339bd14627331601897564a0e5e57ed459fb07d2c963ad2efc3f4`. Its embedded evidence covered 93 files and carried context digest `5cdcdad902ea939f6613d25aea26350b51e29c6857108d1f6696ede4ba90f9a4`. Both running API and MLflow containers matched that image ID before and after recreation. Bootstrap metadata recorded the exact commit, `verified_committed_source`, and `git_dirty: false`.
+
+In fresh environment `app-780b425288`, Terraform 1.13.5 on Linux AMD64 initialized Docker provider 4.7.0 using the committed lock in read-only mode and validated the configuration. The saved plan exited 2 with six creates, and apply exited 0. The bridge ID was `4ad865d1bd6e50dea891e09055168ba011097437340133acb9e92580b1caebb6`. The five volumes used the environment prefix and the tracking, governance, training, drift and metrics suffixes. Ownership labels and identities matched state and outputs. Both refreshed plans exited 0.
+
+The merged Compose configuration used external resources. All four services published loopback-only ports. The API governance mount was read-only, and Prometheus mounted the Terraform metrics volume. Before explicit bootstrap the API was live and unready. The reference-bearing champion passed all six governance gates in decision `f54434d85af848f7b015ddba46d87060`. Single and batch inference served version 1, Prometheus reported a successful scrape, and Grafana served all four dashboards. Recreation preserved the champion, registry, training metadata, seven audit events, and Terraform identities. Version 1 inference resumed. Compose teardown kept the application bridge and all five volumes. Evidence is under `.mlguard/terraform/demo-780b425288.json`. The earlier disposable drift, repair and destroy run remained the verification evidence for scratch operations.
+
+Windows Python 3.13.5 passed all 171 tests, including the 15 Terraform-focused tests, with one Starlette TestClient deprecation warning. Linux passed 22 focused tests. Two Compose cases were skipped because the runtime image lacks the Docker CLI, and the Git ignore test was deselected. The Windows suite covered all three. Ruff, dependency checks, Git whitespace, Terraform formatting, Kustomize rendering and both policy fingerprints passed. The native offline baseline recorded accuracy 0.9825 and ROC-AUC 0.9954, with the exact implementation SHA and clean native Git provenance.
+
+```powershell
+$sha = '127611f3c923b6ad4ada25d2eaf886094ec5f505'
+$tool = 'hashicorp/terraform@sha256:6bbb82d575aa7bd4f0a2c6e3a0838ab9590426c08a71d7a2783643f01004d356'
+python scripts/build_images.py --revision $sha --image mlguard-local:phase7-127611f
+python scripts/demo_terraform.py --terraform-image $tool --image mlguard-local:phase7-127611f --image-revision $sha --apply-isolated --skip-disposable
+```
