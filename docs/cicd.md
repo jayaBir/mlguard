@@ -96,4 +96,25 @@ The dispatch verified the image built from `f81e4f5de60c4eae121c35700ecaa25ddd8e
 
 The [corrected ordinary PR run](https://github.com/jayaBir/mlguard/actions/runs/49850612345) restored all 181 tests on both Ubuntu runtimes and passed the hosted Compose and Kind checks on the GitHub-generated PR merge commit.
 
-Trusted-main delivery, immutable GHCR pull verification and post-delivery staging require separate merge and dispatch authorization. The Phase 5 and 6 Kubernetes lifecycle, deployment undo, monitoring recreation, drift and governed rollback requirements remain [Phase 9 verification debt](roadmap.md).
+## Merged-main delivery verification
+
+PR #8 merged at `5b0e556b32dd5e2ca790f52e407daf0ae62bc2e1`. The [main push run](https://github.com/jayaBir/mlguard/actions/runs/49854436880) and [delivery dispatch, attempt 2](https://github.com/jayaBir/mlguard/actions/runs/49854528330/attempts/2) passed all mandatory jobs on that exact revision. Ubuntu 24.04 with CPython 3.13.18 and 3.14.10 and Windows Server 2025 with CPython 3.13.17 each passed 181 tests with zero skips. The first delivery attempt timed out after 30 seconds in a Windows Docker Compose configuration test. The aggregate blocked publication, and a failed-job retry passed on the same commit with unchanged checks.
+
+The native baseline recorded accuracy 0.9825 and ROC-AUC 0.9954. Canonical governance and drift fingerprints matched the pinned values. Locked Terraform initialization and validation, both Kustomize overlays, four Grafana dashboard definitions and the Prometheus configuration and rule checks passed. The hosted Compose run verified initial liveness and unavailable readiness, all six governance gates, live inference, three observed inferences and a live Grafana datasource.
+
+| Published evidence | Value |
+| --- | --- |
+| Commit-specific tag | `ghcr.io/jayabir/mlguard:sha-5b0e556b32dd5e2ca790f52e407daf0ae62bc2e1` |
+| Immutable registry reference | `ghcr.io/jayabir/mlguard@sha256:5c71e21355ca62ab55c5f03ae1919b66900f696320cc9d4952cd4561deb672c5` |
+| Smoke-tested and pulled configuration ID | `sha256:0f0da63df64be5973389efa8c99190fca72ac5bb66d4f7588f5305ff884840c0` |
+| OCI source revision | `5b0e556b32dd5e2ca790f52e407daf0ae62bc2e1` |
+| Git tree | `ec4d6a93ed2aa5fc3322ff7eb74fcf4cdfecd042` |
+| Verified context SHA-256 | `ac2edf91636cbd89c9f223e952f86c52f11241c4fcc44b37c0ba0a80ae290667` |
+| Git archive SHA-256 | `859f727f83ef43fd418a1a7893a514ed1e2fa469632ab4b4bf227ecce5cd4108` |
+| Runtime platform and provenance | `linux/amd64`, `verified_committed_source`, branch `main`, `git_dirty: false` |
+
+The push digest matched the remote tag manifest. The pull by digest matched the exact image smoke-tested in the publishing job. A separate anonymous manifest lookup returned the same digest. The authenticated pull verified the image configuration and embedded source evidence. A later documentation-only commit does not change the source revision embedded in the already published image.
+
+The package-read staging job used the published digest in a fresh Kind cluster. It verified the pinned node image, private kubeconfig and namespace ownership. All three PVCs bound, and the API, MLflow and operator Jobs ran the expected configuration ID. Before bootstrap, liveness returned HTTP 200 and readiness returned HTTP 503. Explicit bootstrap passed all six governance gates and established reference-bearing champion version 1. Single and batch inference, the governed artifact identity, the metrics endpoint and reference telemetry passed. Cleanup recorded `cluster_removed: true` for `mlguard-ci-b988d616c0624e78`. [Registry-digest staging job](https://github.com/jayaBir/mlguard/actions/runs/49854528330/job/153632977382)
+
+Hosted evidence expires after seven days. A sanitized verification summary is retained locally under `.mlguard/phase8-closure/`. The earlier local BuildKit frontend error, local Docker startup timeout and local full-suite Kustomize timeout remain local verification limitations. The Phase 5 and 6 Kubernetes lifecycle, deployment undo, monitoring recreation, drift and governed rollback requirements remain [Phase 9 verification debt](roadmap.md).
