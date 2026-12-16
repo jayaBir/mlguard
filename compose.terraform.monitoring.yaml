@@ -1,0 +1,4 @@
+volumes:
+  metrics:
+    external: true
+    name: ${MLGUARD_TF_METRICS:?Provision monitoring storage first}

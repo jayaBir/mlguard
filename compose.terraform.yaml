@@ -1,0 +1,18 @@
+networks:
+  local: !override
+    external: true
+    name: ${MLGUARD_TF_NETWORK:?Generate the Terraform Compose environment first}
+
+volumes:
+  tracking:
+    external: true
+    name: ${MLGUARD_TF_TRACKING:?Generate the Terraform Compose environment first}
+  governance:
+    external: true
+    name: ${MLGUARD_TF_GOVERNANCE:?Generate the Terraform Compose environment first}
+  training:
+    external: true
+    name: ${MLGUARD_TF_TRAINING:?Generate the Terraform Compose environment first}
+  drift:
+    external: true
+    name: ${MLGUARD_TF_DRIFT:?Generate the Terraform Compose environment first}

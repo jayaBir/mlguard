@@ -162,4 +162,6 @@ and Joblib trust requirements.
 
 See the [local observability guide](docs/observability.md) for Prometheus, Grafana, and the optional Compose and Minikube monitoring deployments.
 
+The optional Terraform workflow provisions the Docker network and persistent volumes consumed by Compose. See the [infrastructure guide](docs/infrastructure.md).
+
 See the [drift and recovery guide](docs/drift_and_recovery.md) for sealed model references, drift telemetry and explicit recovery.

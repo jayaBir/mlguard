@@ -241,3 +241,13 @@ __marimo__/
 .ssh/
 .netrc
 tracked-artifacts/
+
+# Local Terraform data. Keep .terraform.lock.hcl versioned.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+crash.*.log
+*.tfvars
+*.tfvars.json
