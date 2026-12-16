@@ -58,6 +58,10 @@ def test_workflow_limits_publishing_and_fails_closed():
     for identifier, job in jobs.items():
         if identifier == "publish":
             assert job["permissions"] == {"contents": "read", "packages": "write"}
+        elif identifier == "delivered-staging":
+            assert job["permissions"] == {"contents": "read", "packages": "read"}
+            assert job["needs"] == "publish"
+            assert "needs.publish.result == 'success'" in job["if"]
         else:
             assert "permissions" not in job
         for step in job["steps"]:
@@ -70,7 +74,7 @@ def test_workflow_limits_publishing_and_fails_closed():
                 and step.get("name") == "Push and verify immutable digest"
             )
             if "STAGING_REGISTRY_TOKEN" in step.get("env", {}):
-                assert identifier == "publish"
+                assert identifier == "delivered-staging"
 
 
 @pytest.mark.parametrize(

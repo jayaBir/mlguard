@@ -28,3 +28,4 @@ python scripts/ci_smoke.py --image-only --image "$immutable" --revision "$GITHUB
 jq -es '.[0].image == .[1].image' "$evidence/smoke.json" "$evidence/pulled-image.json"
 jq -n --arg image "$immutable" --arg tag "$tag" --arg revision "$GITHUB_SHA" --arg id "$tested_id" \
   '{image: $image, tag: $tag, revision: $revision, configuration_id: $id}' > "$evidence/registry.json"
+printf 'image=%s\nconfiguration_id=%s\n' "$immutable" "$tested_id" >> "$GITHUB_OUTPUT"
