@@ -13,8 +13,10 @@ baseline, local artifacts, and automated tests. Phase 2 adds local MLflow
 tracking, registry versions, policy evaluation, explicit champion promotion,
 rollback, and a persistent audit trail. Phase 3 adds a governance-aware
 prediction API, controlled bootstrap, and local Docker Compose deployment.
-The remaining phases are planned in
-the [roadmap](docs/roadmap.md).
+Phases 4 through 7 add Kubernetes, observability, drift and recovery, and local
+Terraform infrastructure. Phase 8 adds [CI and controlled delivery](docs/cicd.md)
+for pre-commit review. Hosted and registry verification are pending. The
+[roadmap](docs/roadmap.md) tracks the remaining Kubernetes verification.
 
 Install the optional Phase 2 dependencies from the pinned constraints file:
 

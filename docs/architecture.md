@@ -1,5 +1,9 @@
 # Phase 1 architecture
 
+The [CI and delivery workflow](cicd.md) verifies source, infrastructure
+configuration and the committed image before a separately dispatched delivery.
+The hosted smoke test has its own disposable tracking and governance stores.
+
 The [local Kubernetes deployment](kubernetes.md) orchestrates the existing API,
 tracking service and operator workflows. A Deployment serves inference, a
 single-replica StatefulSet owns MLflow's SQLite and artifact storage, and

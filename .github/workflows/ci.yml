@@ -1,0 +1,272 @@
+name: MLGuard CI and controlled delivery
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the tested main image to GHCR
+        type: boolean
+        default: false
+      exercise_failure:
+        description: Fail a harmless mandatory check to test delivery blocking
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mlguard-${{ github.event_name }}-${{ github.ref }}-${{ inputs.publish == true && 'delivery' || 'validation' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+  MKL_NUM_THREADS: '1'
+  MLFLOW_DISABLE_TELEMETRY: 'true'
+  MLFLOW_DISABLE_AGENT_HINT: '1'
+
+jobs:
+  python:
+    name: Regression (${{ matrix.os }}, Python ${{ matrix.python }})
+    if: github.event_name != 'pull_request' || github.event.pull_request.title != '[verify-failed-gate]' || github.event.pull_request.head.repo.full_name != github.repository
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            python: '3.13'
+          - os: ubuntu-24.04
+            python: '3.14'
+          - os: windows-2025
+            python: '3.13'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Name the exact integration-test checkout
+        shell: bash
+        run: |
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          git switch --create ci-tested-revision "$GITHUB_SHA"
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: |
+            pyproject.toml
+            constraints*.txt
+      - name: Install checksum-verified kubectl
+        shell: bash
+        run: bash scripts/ci_kubectl.sh
+      - name: Install project and check dependencies
+        run: |
+          python -m pip install -c constraints-serving.txt -e ".[dev,governance,serving,serving-test]"
+          python -m pip check
+      - name: Run regression tests with skip reasons
+        run: python -m pytest -ra --junitxml=.mlguard/ci/junit.xml
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: junit-${{ matrix.os }}-${{ matrix.python }}
+          path: .mlguard/ci/junit.xml
+          include-hidden-files: true
+          retention-days: 7
+
+  quality:
+    name: Source, baseline and policy checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: |
+            pyproject.toml
+            constraints*.txt
+      - name: Lint, format, and verify training and fingerprints
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python -m pip install -e ".[dev,governance,serving]" -c constraints-serving.txt
+          python -m ruff check .
+          python -m ruff format --check .
+          if [[ ! "$BASE_SHA" =~ ^[0-9a-f]{40}$ || "$BASE_SHA" =~ ^0+$ ]]; then
+            BASE_SHA="$(git rev-parse HEAD^)"
+          fi
+          git diff --check "$BASE_SHA" "$GITHUB_SHA"
+          printf 'PR head: %s\nTested revision: %s\n' "$PR_HEAD" "$GITHUB_SHA"
+          python scripts/ci_quality.py --revision "$GITHUB_SHA" --report .mlguard/ci/baseline.json
+      - name: Controlled failure check
+        if: inputs.exercise_failure == true || (github.event_name == 'pull_request' && github.event.pull_request.title == '[verify-failed-gate]' && github.event.pull_request.head.repo.full_name == github.repository)
+        run: |
+          echo "::error::Intentional mandatory check failure requested by workflow dispatch"
+          exit 1
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: baseline-policy
+          path: .mlguard/ci/baseline.json
+          include-hidden-files: true
+          retention-days: 7
+
+  infrastructure:
+    name: Terraform, Kubernetes and monitoring configuration
+    if: github.event_name != 'pull_request' || github.event.pull_request.title != '[verify-failed-gate]' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.13'
+      - run: bash scripts/ci_kubectl.sh
+      - name: Validate infrastructure
+        run: |
+          python -m pip install ".[dev]" -c constraints-serving.txt
+          mkdir -p .mlguard/ci
+          bash scripts/ci_infra.sh | tee .mlguard/ci/infrastructure.txt
+        shell: bash
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: infrastructure
+          path: .mlguard/ci/infrastructure.txt
+          include-hidden-files: true
+          retention-days: 7
+
+  smoke:
+    name: Committed image, Compose and Kind staging
+    if: github.event_name != 'pull_request' || github.event.pull_request.title != '[verify-failed-gate]' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 42
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.13'
+      - name: Build and smoke-test the tested revision
+        run: bash scripts/ci_image.sh
+      - name: Install staging tools
+        run: |
+          bash scripts/ci_kubectl.sh
+          bash scripts/ci_install_kind.sh
+      - name: Exercise staging with the tested local image
+        run: |
+          python scripts/ci_kind.py --image "mlguard-ci:sha-$GITHUB_SHA" \
+            --revision "$GITHUB_SHA" --report .mlguard/ci/staging.json
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: compose-image-evidence
+          path: |
+            .mlguard/ci/smoke.json
+            .mlguard/ci/staging.json
+          include-hidden-files: true
+          retention-days: 7
+
+  gate:
+    name: Required quality gates
+    needs: [python, quality, infrastructure, smoke]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require every mandatory result to succeed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: >-
+          python3 -c 'import json, os, sys; results = json.loads(os.environ["RESULTS"]);
+          print({name: job["result"] for name, job in results.items()});
+          sys.exit(not (set(results) == {"python", "quality", "infrastructure", "smoke"}
+          and all(job["result"] == "success" for job in results.values())))'
+
+  publish:
+    name: Deliver verified main image
+    needs: gate
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'jayaBir/mlguard' && inputs.publish == true && needs.gate.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.registry.outputs.image }}
+      configuration_id: ${{ steps.registry.outputs.configuration_id }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.13'
+      - name: Build and verify the exact image to deliver
+        run: bash scripts/ci_image.sh
+      - name: Push and verify immutable digest
+        id: registry
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/ci_publish.sh
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: delivery-evidence
+          path: |
+            .mlguard/ci/smoke.json
+            .mlguard/ci/registry.json
+            .mlguard/ci/pulled-image.json
+          include-hidden-files: true
+          retention-days: 7
+
+  delivered-staging:
+    name: Ephemeral staging by registry digest
+    needs: publish
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'jayaBir/mlguard' && needs.publish.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.13'
+      - name: Install staging tools
+        run: |
+          bash scripts/ci_kubectl.sh
+          bash scripts/ci_install_kind.sh
+          python -m pip install -e '.[serving,serving-test]' -c constraints-serving.txt
+      - name: Exercise staging by the published digest
+        env:
+          STAGING_REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DELIVERED_IMAGE: ${{ needs.publish.outputs.image }}
+          DELIVERED_CONFIGURATION_ID: ${{ needs.publish.outputs.configuration_id }}
+        run: bash scripts/ci_stage_published.sh
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: delivered-staging-evidence
+          path: .mlguard/ci/staging.json
+          include-hidden-files: true
+          retention-days: 7
