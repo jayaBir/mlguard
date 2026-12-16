@@ -87,4 +87,6 @@ Run deployment only from an authorized environment. For Kubernetes, the existing
 
 ## Acceptance and deferred integration
 
-Hosted regression, failed-gate enforcement on GitHub, GHCR authorization, immutable pull verification and package access require actual authorized workflow runs. The Phase 5 and 6 Kubernetes lifecycle, deployment undo, monitoring recreation, drift and governed rollback requirements remain [Phase 9 verification debt](roadmap.md). Runtime smoke here uses Docker Compose.
+The [hosted failure-path run](https://github.com/jayaBir/mlguard/actions/runs/49849308392) completed the normal source checks, failed at the intentional check, failed the required aggregate and skipped delivery. The [first ordinary PR run](https://github.com/jayaBir/mlguard/actions/runs/49849759132) passed source, baseline, policy and infrastructure validation. Its Ubuntu 3.13 and 3.14 jobs each recorded 177 passes and four governance integration failures because the detached native checkout had no branch name. The regression job now creates a runner-local branch at the exact event SHA before testing. The model governance policy and its provenance requirements are unchanged.
+
+Trusted-main delivery, immutable GHCR pull verification and post-delivery staging require separate merge and dispatch authorization. The Phase 5 and 6 Kubernetes lifecycle, deployment undo, monitoring recreation, drift and governed rollback requirements remain [Phase 9 verification debt](roadmap.md).
