@@ -182,3 +182,10 @@ The [observability guide](observability.md) describes the optional Prometheus an
 See the [drift and recovery guide](drift_and_recovery.md) for Phase 6 evidence, operator commands and verification scope.
 
 To deploy against Terraform-managed external Docker resources, use the optional Compose overrides in the [infrastructure guide](infrastructure.md).
+
+## CI-built images
+
+After authorized GHCR delivery, use the verified manifest digest as
+`MLGUARD_IMAGE` for operator-controlled Compose deployments. The disposable
+CI registry has its own explicit bootstrap. Each operator environment keeps its
+own governed model registry. See the [CI and delivery guide](cicd.md).
