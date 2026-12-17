@@ -10,7 +10,7 @@
 | 6. Drift detection, failure simulation and recovery | Merged with Kubernetes acceptance exception | Committed-image Compose verification passed. Live Kubernetes verification remains assigned to Phase 9. See the [Phase 6 guide](drift_and_recovery.md). |
 | 7. Terraform and Infrastructure as Code | Implemented | Local Docker foundations with isolated state and optional Compose integration. See the [infrastructure guide](infrastructure.md). |
 | 8. CI/CD and automated quality gates | Implemented | Hosted quality gates, verified GHCR delivery and ephemeral Kind staging from the published digest. See the [CI and delivery guide](cicd.md#merged-main-delivery-verification). |
-| 9. End-to-end ML lifecycle demonstration | Planned | Demonstrate the full workflow from data and training to governed deployment and operations. Close the [Phase 5 Kubernetes verification debt](observability.md#phase-5-acceptance-exception), including Deployment undo with champion identity preserved, fresh and historical Prometheus scrapes after recreation, and all three Grafana dashboards with live datasource verification after recreation. Verify the Phase 6 drift dashboard and governed recovery lifecycle on the integrated Kubernetes deployment. |
+| 9. End-to-end ML lifecycle demonstration | Implementation for review | The [integrated acceptance run](integrated_demo.md) covers the remaining Phase 5 and 6 Kubernetes scenarios. Exact-commit hosted execution and final acceptance remain pending. |
 
 ## Phase 9 live Phase 6 Kubernetes verification
 

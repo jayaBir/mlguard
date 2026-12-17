@@ -52,6 +52,7 @@ def test_workflow_limits_publishing_and_fails_closed():
         "github.event_name == 'workflow_dispatch'",
         "github.ref == 'refs/heads/main'",
         "inputs.publish == true",
+        "inputs.integrated_acceptance != true",
         "needs.gate.result == 'success'",
     ):
         assert restriction in jobs["publish"]["if"]
@@ -62,9 +63,26 @@ def test_workflow_limits_publishing_and_fails_closed():
             assert job["permissions"] == {"contents": "read", "packages": "read"}
             assert job["needs"] == "publish"
             assert "needs.publish.result == 'success'" in job["if"]
+        elif identifier == "integrated-acceptance":
+            assert job["permissions"] == {"contents": "read", "packages": "read"}
+            assert job["needs"] == "gate"
+            assert job["uses"] == "./.github/workflows/integrated-demo.yml"
+            assert job["with"]["authorize_recovery"] == "true"
+            assert "inputs.publish != true" in job["if"]
+            assert "needs.gate.result == 'success'" in job["if"]
+            integrated = yaml.load(
+                (ROOT / ".github/workflows/integrated-demo.yml").read_text(
+                    encoding="utf-8"
+                ),
+                Loader=yaml.BaseLoader,
+            )
+            assert set(integrated["on"]) == {"workflow_call"}
+            stage = integrated["jobs"]["integrated"]
+            assert stage["permissions"] == {"contents": "read", "packages": "read"}
+            assert "inputs.authorize_recovery == true" in stage["if"]
         else:
             assert "permissions" not in job
-        for step in job["steps"]:
+        for step in job.get("steps", []):
             if "uses" in step:
                 assert re.fullmatch(r"[\w/-]+@[0-9a-f]{40}", step["uses"])
             if step.get("uses", "").startswith("actions/checkout@"):

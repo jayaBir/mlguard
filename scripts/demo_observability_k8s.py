@@ -44,6 +44,8 @@ def configuration_digest(image, architecture):
 
 
 class Observations:
+    dashboard_views = ("api", "governance", "runtime")
+
     def __init__(self, cluster, report, password, prebootstrap_only, development=False):
         self.cluster = cluster
         self.report = report
@@ -182,6 +184,7 @@ class Observations:
                 expression = 'up{job="mlguard"} == 1'
                 previous = wait(expression)
                 stamp = previous[0]["value"][0]
+                replacement_started = time.time()
                 for component in ("prometheus", "grafana"):
                     old = self.ready_pod(component)
                     self.cluster.run(
@@ -209,7 +212,10 @@ class Observations:
                         "Historical scrape was lost",
                     )
                     self.report["target_after_recreation"] = until(
-                        lambda: samples(expression), "API scrape did not recover"
+                        lambda: samples(
+                            f'timestamp(up{{job="mlguard"}} == 1) > {replacement_started}'
+                        ),
+                        "API scrape did not recover",
                     )
                 self.grafana()
                 self.report[scenario] = previous
@@ -236,7 +242,7 @@ class Observations:
                     ),
                     f"Missing Grafana dashboard {view}",
                 )["dashboard"]
-                for view in ("api", "governance", "runtime")
+                for view in self.dashboard_views
             }
             query = "/api/datasources/proxy/uid/mlguard-prometheus/api/v1/query"
             self.report["grafana_query"] = until(

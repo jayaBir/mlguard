@@ -159,6 +159,22 @@ def test_scope_and_job_arguments(scripts):
     assert pod["containers"][0]["args"] == args
     assert pod["containers"][0]["command"] == ["python", "-m", "mlguard.cli"]
     assert pod["restartPolicy"] == "Never" and job["spec"]["backoffLimit"] == 0
+    env = {entry["name"]: entry["value"] for entry in pod["containers"][0]["env"]}
+    assert env["MLGUARD_INCIDENTS"] == "/state/governance/incidents.sqlite"
+    assert any(
+        mount["name"] == "governance" and mount["mountPath"] == "/state/governance"
+        for mount in pod["containers"][0]["volumeMounts"]
+    )
+    for name in (
+        "recovery-plan",
+        "recovery-execute",
+        "recovery-verify",
+        "incident-show",
+    ):
+        recovery_job = operator.job_spec("mlguard-runtime:rev1", [name])
+        assert recovery_job["spec"]["template"]["spec"]["containers"][0]["args"] == [
+            name
+        ]
     assert job["spec"]["activeDeadlineSeconds"] <= 480
     assert (
         operator.job_spec("mlguard-runtime:rev1", args)["metadata"]["name"]

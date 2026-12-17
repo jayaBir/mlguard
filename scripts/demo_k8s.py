@@ -4,7 +4,7 @@ import argparse
 import json
 import subprocess
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
@@ -219,7 +219,17 @@ def inference(cluster, version, report):
         return request(http, "GET", "/model/info", 200, version=version), single
 
 
-def run_demo(cluster, image, phase3_compatible, report, *, observe=None):
+def run_demo(
+    cluster,
+    image,
+    phase3_compatible,
+    report,
+    *,
+    observe=None,
+    deploy_fn=deploy,
+    rollback_fn=None,
+    outage=None,
+):
     cluster.verify()
     existing = cluster.run(
         "get", "namespace", cluster.namespace, "--ignore-not-found", "-o", "name"
@@ -248,7 +258,7 @@ def run_demo(cluster, image, phase3_compatible, report, *, observe=None):
             timeout=435,
         )
     else:
-        revision = deploy(
+        revision = deploy_fn(
             cluster,
             image,
             phase3_compatible=phase3_compatible,
@@ -260,7 +270,7 @@ def run_demo(cluster, image, phase3_compatible, report, *, observe=None):
         provisional=phase3_compatible
         or (observe is not None and (observe.development or observe.prebootstrap_only)),
     )
-    claims = {"mlguard-governance", "mlguard-tracking", "mlguard-training"}
+    claims = {"mlguard-governance", "mlguard-tracking"}
     if observe is not None:
         claims.add("prometheus-metrics")
     until(
@@ -353,6 +363,10 @@ def run_demo(cluster, image, phase3_compatible, report, *, observe=None):
             return
     started = time.monotonic()
     primary = str(bootstrap()["champion"])
+    require(
+        cluster.get("pvc", "mlguard-training")["status"]["phase"] == "Bound",
+        "Bootstrap did not bind the training PVC",
+    )
     report["bootstrap_seconds"] = round(time.monotonic() - started, 2)
     initial, report["initial_prediction"] = inference(cluster, primary, report)
     bootstrap_pod = cluster.get("pods", "-l", f"job-name={report['jobs'][0]['name']}")[
@@ -442,17 +456,32 @@ def run_demo(cluster, image, phase3_compatible, report, *, observe=None):
         job,
         state,
         observe=observe,
+        rollback_fn=rollback_fn,
+        outage=outage,
     )
 
 
 def run_lifecycle(
-    cluster, primary, baseline_digest, report, job, state, *, observe=None
+    cluster,
+    primary,
+    baseline_digest,
+    report,
+    job,
+    state,
+    *,
+    observe=None,
+    rollback_fn=None,
+    outage=None,
 ):
     def candidate(config):
         run = job("train-candidate", "--config", config)
         return str(job("register", "--run-id", run["mlflow_run_id"])["version"])
 
-    second = candidate("configs/candidates/logistic.yaml")
+    second = candidate(
+        "configs/candidates/recovery-logistic.yaml"
+        if rollback_fn is not None
+        else "configs/candidates/logistic.yaml"
+    )
     require(
         job("evaluate", "--version", second)["status"] == "ELIGIBLE",
         "Second model is ineligible",
@@ -469,15 +498,18 @@ def run_lifecycle(
     inference(cluster, second, report)
     if observe is not None:
         observe("promoted", version=second)
-    job(
-        "rollback",
-        "--version",
-        primary,
-        "--actor",
-        "k8s-demo",
-        "--reason",
-        "Restore approved version",
-    )
+    if rollback_fn is not None:
+        rollback_fn(primary, second, job)
+    else:
+        job(
+            "rollback",
+            "--version",
+            primary,
+            "--actor",
+            "k8s-demo",
+            "--reason",
+            "Restore approved version",
+        )
     inference(cluster, primary, report)
     report["model_lifecycle"] = [primary, second, primary]
     if observe is not None:
@@ -489,7 +521,14 @@ def run_lifecycle(
         cluster, primary, unauthorized, before["audit"], report, observe=observe
     )
     run_recovery(
-        cluster, primary, baseline_digest, report, state, before, observe=observe
+        cluster,
+        primary,
+        baseline_digest,
+        report,
+        state,
+        before,
+        observe=observe,
+        outage=outage,
     )
 
 
@@ -614,10 +653,20 @@ def run_alias_check(cluster, primary, unauthorized, events, report, *, observe=N
 
 
 def run_recovery(
-    cluster, primary, baseline_digest, report, state, before, *, observe=None
+    cluster,
+    primary,
+    baseline_digest,
+    report,
+    state,
+    before,
+    *,
+    observe=None,
+    outage=None,
 ):
     api = until(lambda: active_pod(cluster, "api"), "API Pod unavailable")
     api_uid = api["metadata"]["uid"]
+    if outage is not None and observe is not None:
+        observe("before_api_recreation", api=api)
     cluster.run("delete", "pod", api["metadata"]["name"], "--wait=false")
     replacement = until(
         lambda: active_pod(cluster, "api", api_uid), "API replacement absent"
@@ -628,17 +677,21 @@ def run_recovery(
     mlflow = until(lambda: active_pod(cluster, "mlflow"), "MLflow Pod unavailable")
     with forward(cluster, "pod/" + replacement["metadata"]["name"]) as http:
         request(http, "GET", "/health", 200)
-        cluster.run("delete", "pod", mlflow["metadata"]["name"], "--wait=false")
-        request(http, "GET", "/ready", 503, reason="registry_unavailable", seconds=90)
-        request(http, "GET", "/health", 200)
-        request(http, "POST", "/predict", 503, payload=ROW)
-        report["mlflow_outage"] = {
-            "liveness": 200,
-            "prediction": 503,
-            "reason": "registry_unavailable",
-        }
-        if observe is not None:
-            observe("mlflow_outage")
+        if outage is None:
+            cluster.run("delete", "pod", mlflow["metadata"]["name"], "--wait=false")
+        with outage() if outage is not None else nullcontext():
+            request(
+                http, "GET", "/ready", 503, reason="registry_unavailable", seconds=90
+            )
+            request(http, "GET", "/health", 200)
+            request(http, "POST", "/predict", 503, payload=ROW)
+            report["mlflow_outage"] = {
+                "liveness": 200,
+                "prediction": 503,
+                "reason": "registry_unavailable",
+            }
+            if observe is not None:
+                observe("mlflow_outage")
     new_tracking = until(
         lambda: active_pod(cluster, "mlflow", mlflow["metadata"]["uid"]),
         "MLflow replacement absent",

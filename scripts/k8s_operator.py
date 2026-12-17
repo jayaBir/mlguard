@@ -19,6 +19,15 @@ COMMANDS = {
     "audit",
     "models",
     "decision",
+    "drift-reference",
+    "drift-evaluate",
+    "drift-report",
+    "performance-evaluate",
+    "incident-list",
+    "incident-show",
+    "recovery-plan",
+    "recovery-execute",
+    "recovery-verify",
 }
 
 

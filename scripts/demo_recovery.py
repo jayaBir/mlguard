@@ -88,6 +88,46 @@ class ComposeApi:
             return self.Response(503, b"{}")
 
 
+def write_simulated_cohorts(state, training, target_model, incumbent_model):
+    rng = np.random.default_rng(811)
+    # Interpolate demonstration feature rows to deliberately exercise discriminating
+    # model behavior. Labels are simulated from the target model, not clinical truth.
+    values = training.to_numpy()
+    fractions = rng.uniform(size=(8192, 1))
+    left, right = rng.integers(len(values), size=(2, len(fractions)))
+    synthetic = pd.DataFrame(
+        values[left] * fractions + values[right] * (1 - fractions),
+        columns=training.columns,
+    )
+    target_labels = target_model.predict(synthetic)
+    current_labels = incumbent_model.predict(synthetic)
+    different = np.flatnonzero(target_labels != current_labels)
+    require(
+        len(different) >= 10,
+        "Approved configurations do not differ enough for a legitimate simulation",
+    )
+    stable = np.concatenate(
+        [
+            np.flatnonzero(
+                (target_labels == current_labels) & (target_labels == label)
+            )[:20]
+            for label in (0, 1)
+        ]
+    )
+    selection = np.concatenate((different[:88], stable))
+    # Repeat only within this explicitly simulated cohort to reach the demonstration minimum.
+    selection = np.resize(selection, 128)
+    affected_path = state / "simulated-affected.csv"
+    stable_path = state / "simulated-reference.csv"
+    synthetic.iloc[selection].assign(label=target_labels[selection]).to_csv(
+        affected_path, index=False
+    )
+    synthetic.iloc[-256:].assign(label=current_labels[-256:]).to_csv(
+        stable_path, index=False
+    )
+    return affected_path, stable_path
+
+
 def recover_model(
     state, http, registry, audit, governance, policy, config, training, target
 ):
@@ -121,41 +161,8 @@ def recover_model(
     incumbent = ChampionLoader(registry, EvidenceReader(audit.path), governance).load(
         None
     )
-    rng = np.random.default_rng(811)
-    # Interpolate demonstration feature rows to deliberately exercise discriminating
-    # model behavior. Labels are simulated from the target model, not clinical truth.
-    values = training.to_numpy()
-    fractions = rng.uniform(size=(8192, 1))
-    left, right = rng.integers(len(values), size=(2, len(fractions)))
-    synthetic = pd.DataFrame(
-        values[left] * fractions + values[right] * (1 - fractions),
-        columns=training.columns,
-    )
-    target_labels = target.model.predict(synthetic)
-    current_labels = incumbent.model.predict(synthetic)
-    different = np.flatnonzero(target_labels != current_labels)
-    require(
-        len(different) >= 10,
-        "Approved configurations do not differ enough for a legitimate simulation",
-    )
-    stable = np.concatenate(
-        [
-            np.flatnonzero(
-                (target_labels == current_labels) & (target_labels == label)
-            )[:20]
-            for label in (0, 1)
-        ]
-    )
-    selection = np.concatenate((different[:88], stable))
-    # Repeat only within this explicitly simulated cohort to reach the demonstration minimum.
-    selection = np.resize(selection, 128)
-    affected_path = state / "simulated-affected.csv"
-    stable_path = state / "simulated-reference.csv"
-    synthetic.iloc[selection].assign(label=target_labels[selection]).to_csv(
-        affected_path, index=False
-    )
-    synthetic.iloc[-256:].assign(label=current_labels[-256:]).to_csv(
-        stable_path, index=False
+    affected_path, stable_path = write_simulated_cohorts(
+        state, training, target.model, incumbent.model
     )
     opts = {"minimum": policy["minimum_labels"], "source": "simulation"}
     affected = compare(
@@ -167,7 +174,12 @@ def recover_model(
         **opts,
     )
     reference = compare(
-        registry, audit, governance, [version], labelled_rows(stable_path), **opts
+        registry,
+        audit,
+        governance,
+        [version],
+        labelled_rows(stable_path),
+        **opts,
     )
     require(
         affected["status"] == reference["status"] == "EVALUATED",
