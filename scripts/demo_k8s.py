@@ -2,15 +2,16 @@
 
 import argparse
 import json
+import re
 import subprocess
 import time
 from contextlib import contextmanager, nullcontext
 from datetime import UTC, datetime
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 import httpx
-from demo_governance import available_port
 from deploy_k8s import Cluster, deploy, load_image, scope_options
 from k8s_operator import result, run_job
 
@@ -104,34 +105,69 @@ def pod_ready(cluster):
     )
 
 
-@contextmanager
-def forward(cluster, target, remote_port=8000):
-    port = available_port()
-    process = subprocess.Popen(
-        cluster.command(
-            "port-forward",
-            "--request-timeout=0",
-            "--address=127.0.0.1",
-            target,
-            f"{port}:{remote_port}",
-        ),
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+def wait_for_forward(process, log, target, remote_port, timeout):
+    """Read kubectl's listener announcement without sending application traffic."""
+    listener = re.compile(
+        rb"(?m)^Forwarding from 127\.0\.0\.1:([0-9]{1,5}) -> "
+        + str(remote_port).encode("ascii")
+        + rb"\r?\n"
     )
-    try:
-        with httpx.Client(
-            base_url=f"http://127.0.0.1:{port}", timeout=3, trust_env=False
-        ) as http:
-            yield http
-    finally:
-        if process.poll() is None:
-            process.terminate()
-            try:
-                process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait(timeout=5)
+    deadline = time.monotonic() + timeout
+    while True:
+        exited = process.poll()
+        with log.open("rb") as diagnostics:
+            diagnostics.seek(max(0, log.stat().st_size - 8192))
+            output = diagnostics.read(8192)
+        if exited is not None:
+            reason = f"kubectl exited with status {exited}"
+            break
+        match = listener.search(output)
+        if match and 0 < (port := int(match[1])) <= 65535:
+            return port
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            reason = f"listener not announced within {timeout:g}s"
+            break
+        time.sleep(min(remaining, 0.05))
+    diagnostics = (
+        output.decode("utf-8", errors="replace").strip() or "(no kubectl output)"
+    )
+    raise RuntimeError(
+        f"Port-forward to {target}:{remote_port} failed: {reason}\n{diagnostics}"
+    )
+
+
+@contextmanager
+def forward(cluster, target, remote_port=8000, *, startup_timeout=30):
+    with TemporaryDirectory(prefix="mlguard-port-forward-") as directory:
+        log = Path(directory) / "kubectl.log"
+        with log.open("wb") as output:
+            process = subprocess.Popen(
+                cluster.command(
+                    "port-forward",
+                    "--request-timeout=0",
+                    "--address=127.0.0.1",
+                    target,
+                    f":{remote_port}",
+                ),
+                stdout=output,
+                stderr=subprocess.STDOUT,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        try:
+            port = wait_for_forward(process, log, target, remote_port, startup_timeout)
+            with httpx.Client(
+                base_url=f"http://127.0.0.1:{port}", timeout=3, trust_env=False
+            ) as http:
+                yield http
+        finally:
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait(timeout=5)
 
 
 def request(
@@ -148,15 +184,24 @@ def request(
     stats=None,
     seconds=180,
 ):
+    safe_read = method in ("GET", "HEAD")
+    inference = method == "POST" and path in ("/predict", "/predict/batch")
+
     def check():
         try:
             r = http.request(method, path, json=payload, params=params, headers=headers)
-        except httpx.TransportError:
-            return None
+        except httpx.TransportError as exc:
+            if safe_read or isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout)):
+                return None
+            raise
         if r.status_code == 503 and stats is not None:
             stats["http_503"] += 1
         if r.status_code != status:
-            return None
+            if safe_read or (inference and r.status_code == 503):
+                return None
+            raise RuntimeError(
+                f"{method} {path} returned HTTP {r.status_code}, expected {status}"
+            )
         value = r.json()
         if (
             version is not None
@@ -164,7 +209,9 @@ def request(
             or reason is not None
             and value.get("reason") != reason
         ):
-            return None
+            if safe_read:
+                return None
+            raise RuntimeError(f"{method} {path} returned unexpected model or reason")
         return (value,)
 
     return until(

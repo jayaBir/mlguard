@@ -70,6 +70,8 @@ An offline smoke check generated 128 affected and 256 comparison rows. Agreement
 
 ## Acceptance matrix
 
+The [first hosted integration attempt](https://github.com/jayaBir/mlguard/actions/runs/50090929045) reached governed bootstrap. Its [retained evidence](https://github.com/jayaBir/mlguard/actions/runs/50090929045/artifacts/17132179856) records all six gates passing, live initial scraping, the first serving alert, four provisioned dashboards and disposable cluster removal. It stopped at the first monitoring traffic request with a refused connection on a newly started port-forward. The shared helper now waits for kubectl to announce its dynamically assigned loopback listener, reports premature exit or timeout, and cleans up the subprocess. Prediction requests with ambiguous transport outcomes fail without replay.
+
 | Phase | Evidence or remaining verification |
 | --- | --- |
 | 1. Baseline | Existing deterministic offline CLI and integrity reports. The integrated workflow runs it twice and checks provenance. |

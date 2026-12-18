@@ -81,6 +81,113 @@ def scripts(monkeypatch):
     return deploy_k8s, k8s_operator
 
 
+@pytest.mark.parametrize("mode", ["ready", "exit", "timeout"])
+def test_forward_waits_for_listener_and_cleans_up(scripts, monkeypatch, mode):
+    pytest.importorskip("httpx")
+    pytest.importorskip("mlflow")
+    import demo_k8s
+
+    class Cluster:
+        def command(self, *args):
+            assert args[-2:] == ("pod/api", ":8000")
+            return args
+
+    class Process:
+        stopped = False
+        announced = False
+
+        def poll(self):
+            return 19 if mode == "exit" else (0 if self.stopped else None)
+
+        def terminate(self):
+            self.stopped = True
+
+        def wait(self, timeout):
+            assert self.stopped and timeout == 5
+
+    process = Process()
+
+    def start(args, *, stdout, stderr, creationflags):
+        assert stderr == subprocess.STDOUT
+        if mode == "exit":
+            stdout.write(b"error: pod not found\r\n")
+        return process
+
+    clock = [0.0]
+
+    def sleep(seconds):
+        clock[0] += seconds
+        if mode == "ready":
+            assert not process.announced
+            path = next(log_root.glob("mlguard-port-forward-*/kubectl.log"))
+            path.write_bytes(b"Forwarding from 127.0.0.1:41234 -> 8000\r\n")
+            process.announced = True
+
+    from tempfile import TemporaryDirectory
+
+    with TemporaryDirectory() as directory:
+        log_root = Path(directory)
+        monkeypatch.setattr(
+            demo_k8s,
+            "TemporaryDirectory",
+            lambda **kw: TemporaryDirectory(dir=directory, **kw),
+        )
+        monkeypatch.setattr(demo_k8s.subprocess, "Popen", start)
+        monkeypatch.setattr(demo_k8s.time, "monotonic", lambda: clock[0])
+        monkeypatch.setattr(demo_k8s.time, "sleep", sleep)
+        if mode == "ready":
+            with demo_k8s.forward(Cluster(), "pod/api") as http:
+                assert process.announced
+                assert str(http.base_url) == "http://127.0.0.1:41234"
+        else:
+            match = (
+                "status 19.*pod not found" if mode == "exit" else "not announced within"
+            )
+            with pytest.raises(RuntimeError, match="(?s)" + match):
+                with demo_k8s.forward(Cluster(), "pod/api", startup_timeout=0.1):
+                    pytest.fail("Unready tunnel yielded a client")
+        assert process.stopped is (mode != "exit")
+        assert not list(log_root.iterdir())
+
+
+def test_prediction_does_not_retry_after_an_ambiguous_transport_error(scripts):
+    httpx = pytest.importorskip("httpx")
+    pytest.importorskip("mlflow")
+    import demo_k8s
+
+    attempts = []
+
+    def response(request):
+        attempts.append(request)
+        raise httpx.ReadError("response lost", request=request)
+
+    with httpx.Client(
+        base_url="http://127.0.0.1", transport=httpx.MockTransport(response)
+    ) as http:
+        with pytest.raises(httpx.ReadError, match="response lost"):
+            demo_k8s.request(http, "POST", "/predict/batch", 200)
+    assert len(attempts) == 1
+
+
+def test_prediction_does_not_replay_success_for_an_unexpected_model(scripts):
+    httpx = pytest.importorskip("httpx")
+    pytest.importorskip("mlflow")
+    import demo_k8s
+
+    attempts = []
+
+    def response(request):
+        attempts.append(request)
+        return httpx.Response(200, json={"model_version": "1"})
+
+    with httpx.Client(
+        base_url="http://127.0.0.1", transport=httpx.MockTransport(response)
+    ) as http:
+        with pytest.raises(RuntimeError, match="unexpected model"):
+            demo_k8s.request(http, "POST", "/predict/batch", 200, version="2")
+    assert len(attempts) == 1
+
+
 @pytest.mark.parametrize("suffix", ["", "/", "?x=1", "#x", "/artifacts"])
 def test_kubernetes_tracking_endpoint_is_exact(suffix):
     pytest.importorskip("mlflow")
