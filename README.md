@@ -2,7 +2,7 @@
 Failure-aware ML deployment, governance, observability and reliability platform.
 
 See the [integrated demonstration](docs/integrated_demo.md) for the operational
-walkthrough and current acceptance evidence. Hosted Phase 9 verification is pending.
+walkthrough and hosted Phase 9 evidence. Final project acceptance awaits review.
 
 MLGuard is a local-first portfolio project for ML platform engineering. Phase 1
 builds a reproducible baseline with validation before training, a held-out

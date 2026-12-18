@@ -10,9 +10,11 @@
 | 6. Drift detection, failure simulation and recovery | Merged with Kubernetes acceptance exception | Committed-image Compose verification passed. Live Kubernetes verification remains assigned to Phase 9. See the [Phase 6 guide](drift_and_recovery.md). |
 | 7. Terraform and Infrastructure as Code | Implemented | Local Docker foundations with isolated state and optional Compose integration. See the [infrastructure guide](infrastructure.md). |
 | 8. CI/CD and automated quality gates | Implemented | Hosted quality gates, verified GHCR delivery and ephemeral Kind staging from the published digest. See the [CI and delivery guide](cicd.md#merged-main-delivery-verification). |
-| 9. End-to-end ML lifecycle demonstration | Implementation for review | The [integrated acceptance run](integrated_demo.md) covers the remaining Phase 5 and 6 Kubernetes scenarios. Exact-commit hosted execution and final acceptance remain pending. |
+| 9. End-to-end ML lifecycle demonstration | Hosted verification passed | The [integrated acceptance evidence](integrated_demo.md#corrected-hosted-acceptance-evidence) verifies the outstanding Phase 5 and 6 Kubernetes scenarios. Final project acceptance awaits separate approval. |
 
-## Phase 9 live Phase 6 Kubernetes verification
+## Previously deferred Phase 6 Kubernetes verification
+
+The corrected hosted run verified the following criteria. See the [integrated evidence](integrated_demo.md#corrected-hosted-acceptance-evidence).
 
 - Bootstrap a reference-bearing candidate from a verified committed image.
 - Collect live model-specific observations through inference and verify feature and prediction drift telemetry.

@@ -1,6 +1,6 @@
 # Integrated operational demonstration
 
-Phase 9 ties immutable software delivery to a governed model lifecycle in a disposable Kind cluster. Hosted Phase 9 execution and final acceptance are pending. The [Phase 8 delivery](https://github.com/jayaBir/mlguard/actions/runs/49854528330/attempts/2) already verified the published predecessor, its immutable registry pull and a separate package-read staging deployment.
+Phase 9 ties immutable software delivery to a governed model lifecycle in a disposable Kind cluster. The hosted integrated demonstration passed. Final project acceptance awaits separate approval. The [Phase 8 delivery](https://github.com/jayaBir/mlguard/actions/runs/49854528330/attempts/2) verified the published predecessor, its immutable registry pull and a separate package-read staging deployment.
 
 ## Architecture and operator boundaries
 
@@ -75,14 +75,23 @@ The [first hosted integration attempt](https://github.com/jayaBir/mlguard/action
 | Phase | Evidence or remaining verification |
 | --- | --- |
 | 1. Baseline | Existing deterministic offline CLI and integrity reports. The integrated workflow runs it twice and checks provenance. |
-| 2. Governance | Existing real MLflow lifecycle and audit tests. Integrated bootstrap, promotion and scoped rollback require hosted execution. |
+| 2. Governance | Hosted bootstrap passed six gates. Promotion and explicitly authorized rollback matched the registered artifact and audit trail. |
 | 3. Serving | Phase 8 and earlier demonstrations verified readiness, single and batch inference and committed-source images. |
-| 4. Kubernetes | Existing committed-image lifecycle, with Phase 9 rerunning rollout and undo alongside monitoring and recovery. |
-| 5. Observability | Compose acceptance passed. The full Kubernetes lifecycle and recreation remain pending the integrated run. |
-| 6. Drift and recovery | Compose acceptance passed. Kubernetes reference, live windows, alerts, operator recovery and evidence export remain pending. |
+| 4. Kubernetes | Kind verified readiness routing, API and MLflow Pod replacement, rollout and undo, and unchanged champion, registry and audit evidence. |
+| 5. Observability | Kind verified live scrapes, serving and MLflow alert transitions, historical Prometheus samples and fresh scrapes after recreation, and dashboard reprovisioning with a live Grafana datasource. |
+| 6. Drift and recovery | Kind verified model-specific windows, sustained drift alert transitions, drift-only advice, separately authorized rollback, incident persistence across Jobs, report export and Pod-local loss on replacement. |
 | 7. Terraform | Previously verified local Docker provisioning and recreation. Phase 9 checks formatting, the locked provider and configuration validation without provisioning. |
 | 8. CI and delivery | Hosted regression, failure-path and feature-branch publication denial, trusted-main immutable delivery and digest-based staging passed. [Phase 8 evidence](cicd.md#merged-main-delivery-verification) |
-| 9. Integrated lifecycle | Implementation for review. Hosted exact-commit integrated evidence remains pending. |
+| 9. Integrated lifecycle | Hosted exact-commit verification passed. Final approval remains pending. |
+
+## Corrected hosted acceptance evidence
+
+The [ordinary PR run](https://github.com/jayaBir/mlguard/actions/runs/50326018383) passed all mandatory jobs on GitHub merge revision `eb16dfe04bcfe16fce3b64b908cb1a921cde186b`. Ubuntu Python 3.13.18, Ubuntu Python 3.14.10 and Windows Python 3.13.17 each passed 191 tests with zero skips. The [authorized dispatch](https://github.com/jayaBir/mlguard/actions/runs/50326023100) also passed its mandatory gates, then ran the full lifecycle from committed revision `5b86861b9bf5c831de32c73fb44d74a1515c55b2`.
+
+- **Image and bootstrap.** The Kind API and MLflow configurations matched `sha256:2c1973631470baf1f2189cd33ed11f536dc79d76839d3f5243c10c5756894d25` before and after replacement. The build recorded `verified_committed_source`, `git_dirty: false`, and context digest `a3990f16cf99f8dacce2558f160452821fd54abd740678044a9dc1e5c2781348`. Bootstrap took 12.62 seconds. The API was live and the inference Service had no ready endpoints before bootstrap.
+- **Serving and monitoring.** The bounded load produced 47 successful batches, one readiness rejection and 94 observations. Serving and MLflow alerts crossed pending, firing and resolution. An unauthorized alias blocked admission and the audited alias was restored. Rollout and undo preserved champion 1, its artifact digest, three tracking runs and 19 governance events. Prometheus retained a historical scrape and recorded a new sample after replacement. Grafana reprovisioned all four dashboards and returned live datasource results.
+- **Drift and authorized recovery.** The reference-like window was normal, the short offline cohort was insufficient, and both shifted windows showed critical feature drift and normal prediction drift with live telemetry. The sustained drift alert went pending, firing and resolved. The drift-only plan returned `COLLECT_LABELS` with the champion and audit unchanged. A separate expiring synthetic performance plan restored version 1 through an operator Job. Separate Jobs read the same incident in its planned, authorized, governance-outcome and resolved states. Serving verification matched the audited rollback and successful inference.
+- **Export and cleanup.** Three completed Pod-local reports were exported and their absence in the replacement Pod was verified. Kind reported removal of `mlguard-ci-20712ebae3a04680`. The [retained artifact](https://github.com/jayaBir/mlguard/actions/runs/50326023100/artifacts/17239779089) contains the sanitized evidence and exported reports. A local copy is under `.mlguard/phase9-hosted/50326023100/`. The drift workload took 63.66 seconds in this run.
 
 ## Failure injection and interview walkthrough
 
