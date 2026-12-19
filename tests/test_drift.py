@@ -277,3 +277,27 @@ def test_detector_publication_failure_does_not_report_normal(tmp_path, evidence)
         assert not list(tmp_path.glob("*.json"))
     finally:
         windows.close()
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        "http://api.other.svc.cluster.local:8000",
+        "http://api.mlguard.svc.cluster.local:8001",
+        "http://api.mlguard.svc.cluster.local:8000/",
+        "http://user@api.mlguard.svc.cluster.local:8000",
+        "http://api.mlguard.svc.cluster.local:8000?target=other",
+    ],
+)
+def test_kubernetes_recovery_endpoint_is_exact(monkeypatch, endpoint):
+    pytest.importorskip("mlflow")
+    from mlguard.drift.commands import KUBERNETES_SERVING_URI, serving_endpoint
+
+    monkeypatch.delenv("MLGUARD_TRUST_KUBERNETES", raising=False)
+    with pytest.raises(ValueError):
+        serving_endpoint(KUBERNETES_SERVING_URI)
+    monkeypatch.setenv("MLGUARD_TRUST_KUBERNETES", "1")
+    assert serving_endpoint(KUBERNETES_SERVING_URI) == KUBERNETES_SERVING_URI
+    assert serving_endpoint("http://127.0.0.1:8000") == "http://127.0.0.1:8000"
+    with pytest.raises(ValueError):
+        serving_endpoint(endpoint)

@@ -2,15 +2,16 @@
 
 import argparse
 import json
+import re
 import subprocess
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import UTC, datetime
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 import httpx
-from demo_governance import available_port
 from deploy_k8s import Cluster, deploy, load_image, scope_options
 from k8s_operator import result, run_job
 
@@ -104,34 +105,69 @@ def pod_ready(cluster):
     )
 
 
-@contextmanager
-def forward(cluster, target, remote_port=8000):
-    port = available_port()
-    process = subprocess.Popen(
-        cluster.command(
-            "port-forward",
-            "--request-timeout=0",
-            "--address=127.0.0.1",
-            target,
-            f"{port}:{remote_port}",
-        ),
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+def wait_for_forward(process, log, target, remote_port, timeout):
+    """Read kubectl's listener announcement without sending application traffic."""
+    listener = re.compile(
+        rb"(?m)^Forwarding from 127\.0\.0\.1:([0-9]{1,5}) -> "
+        + str(remote_port).encode("ascii")
+        + rb"\r?\n"
     )
-    try:
-        with httpx.Client(
-            base_url=f"http://127.0.0.1:{port}", timeout=3, trust_env=False
-        ) as http:
-            yield http
-    finally:
-        if process.poll() is None:
-            process.terminate()
-            try:
-                process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait(timeout=5)
+    deadline = time.monotonic() + timeout
+    while True:
+        exited = process.poll()
+        with log.open("rb") as diagnostics:
+            diagnostics.seek(max(0, log.stat().st_size - 8192))
+            output = diagnostics.read(8192)
+        if exited is not None:
+            reason = f"kubectl exited with status {exited}"
+            break
+        match = listener.search(output)
+        if match and 0 < (port := int(match[1])) <= 65535:
+            return port
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            reason = f"listener not announced within {timeout:g}s"
+            break
+        time.sleep(min(remaining, 0.05))
+    diagnostics = (
+        output.decode("utf-8", errors="replace").strip() or "(no kubectl output)"
+    )
+    raise RuntimeError(
+        f"Port-forward to {target}:{remote_port} failed: {reason}\n{diagnostics}"
+    )
+
+
+@contextmanager
+def forward(cluster, target, remote_port=8000, *, startup_timeout=30):
+    with TemporaryDirectory(prefix="mlguard-port-forward-") as directory:
+        log = Path(directory) / "kubectl.log"
+        with log.open("wb") as output:
+            process = subprocess.Popen(
+                cluster.command(
+                    "port-forward",
+                    "--request-timeout=0",
+                    "--address=127.0.0.1",
+                    target,
+                    f":{remote_port}",
+                ),
+                stdout=output,
+                stderr=subprocess.STDOUT,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        try:
+            port = wait_for_forward(process, log, target, remote_port, startup_timeout)
+            with httpx.Client(
+                base_url=f"http://127.0.0.1:{port}", timeout=3, trust_env=False
+            ) as http:
+                yield http
+        finally:
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait(timeout=5)
 
 
 def request(
@@ -148,15 +184,24 @@ def request(
     stats=None,
     seconds=180,
 ):
+    safe_read = method in ("GET", "HEAD")
+    inference = method == "POST" and path in ("/predict", "/predict/batch")
+
     def check():
         try:
             r = http.request(method, path, json=payload, params=params, headers=headers)
-        except httpx.TransportError:
-            return None
+        except httpx.TransportError as exc:
+            if safe_read or isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout)):
+                return None
+            raise
         if r.status_code == 503 and stats is not None:
             stats["http_503"] += 1
         if r.status_code != status:
-            return None
+            if safe_read or (inference and r.status_code == 503):
+                return None
+            raise RuntimeError(
+                f"{method} {path} returned HTTP {r.status_code}, expected {status}"
+            )
         value = r.json()
         if (
             version is not None
@@ -164,7 +209,9 @@ def request(
             or reason is not None
             and value.get("reason") != reason
         ):
-            return None
+            if safe_read:
+                return None
+            raise RuntimeError(f"{method} {path} returned unexpected model or reason")
         return (value,)
 
     return until(
@@ -219,7 +266,17 @@ def inference(cluster, version, report):
         return request(http, "GET", "/model/info", 200, version=version), single
 
 
-def run_demo(cluster, image, phase3_compatible, report, *, observe=None):
+def run_demo(
+    cluster,
+    image,
+    phase3_compatible,
+    report,
+    *,
+    observe=None,
+    deploy_fn=deploy,
+    rollback_fn=None,
+    outage=None,
+):
     cluster.verify()
     existing = cluster.run(
         "get", "namespace", cluster.namespace, "--ignore-not-found", "-o", "name"
@@ -248,7 +305,7 @@ def run_demo(cluster, image, phase3_compatible, report, *, observe=None):
             timeout=435,
         )
     else:
-        revision = deploy(
+        revision = deploy_fn(
             cluster,
             image,
             phase3_compatible=phase3_compatible,
@@ -260,7 +317,7 @@ def run_demo(cluster, image, phase3_compatible, report, *, observe=None):
         provisional=phase3_compatible
         or (observe is not None and (observe.development or observe.prebootstrap_only)),
     )
-    claims = {"mlguard-governance", "mlguard-tracking", "mlguard-training"}
+    claims = {"mlguard-governance", "mlguard-tracking"}
     if observe is not None:
         claims.add("prometheus-metrics")
     until(
@@ -353,6 +410,10 @@ def run_demo(cluster, image, phase3_compatible, report, *, observe=None):
             return
     started = time.monotonic()
     primary = str(bootstrap()["champion"])
+    require(
+        cluster.get("pvc", "mlguard-training")["status"]["phase"] == "Bound",
+        "Bootstrap did not bind the training PVC",
+    )
     report["bootstrap_seconds"] = round(time.monotonic() - started, 2)
     initial, report["initial_prediction"] = inference(cluster, primary, report)
     bootstrap_pod = cluster.get("pods", "-l", f"job-name={report['jobs'][0]['name']}")[
@@ -442,17 +503,32 @@ def run_demo(cluster, image, phase3_compatible, report, *, observe=None):
         job,
         state,
         observe=observe,
+        rollback_fn=rollback_fn,
+        outage=outage,
     )
 
 
 def run_lifecycle(
-    cluster, primary, baseline_digest, report, job, state, *, observe=None
+    cluster,
+    primary,
+    baseline_digest,
+    report,
+    job,
+    state,
+    *,
+    observe=None,
+    rollback_fn=None,
+    outage=None,
 ):
     def candidate(config):
         run = job("train-candidate", "--config", config)
         return str(job("register", "--run-id", run["mlflow_run_id"])["version"])
 
-    second = candidate("configs/candidates/logistic.yaml")
+    second = candidate(
+        "configs/candidates/recovery-logistic.yaml"
+        if rollback_fn is not None
+        else "configs/candidates/logistic.yaml"
+    )
     require(
         job("evaluate", "--version", second)["status"] == "ELIGIBLE",
         "Second model is ineligible",
@@ -469,15 +545,18 @@ def run_lifecycle(
     inference(cluster, second, report)
     if observe is not None:
         observe("promoted", version=second)
-    job(
-        "rollback",
-        "--version",
-        primary,
-        "--actor",
-        "k8s-demo",
-        "--reason",
-        "Restore approved version",
-    )
+    if rollback_fn is not None:
+        rollback_fn(primary, second, job)
+    else:
+        job(
+            "rollback",
+            "--version",
+            primary,
+            "--actor",
+            "k8s-demo",
+            "--reason",
+            "Restore approved version",
+        )
     inference(cluster, primary, report)
     report["model_lifecycle"] = [primary, second, primary]
     if observe is not None:
@@ -489,7 +568,14 @@ def run_lifecycle(
         cluster, primary, unauthorized, before["audit"], report, observe=observe
     )
     run_recovery(
-        cluster, primary, baseline_digest, report, state, before, observe=observe
+        cluster,
+        primary,
+        baseline_digest,
+        report,
+        state,
+        before,
+        observe=observe,
+        outage=outage,
     )
 
 
@@ -614,10 +700,20 @@ def run_alias_check(cluster, primary, unauthorized, events, report, *, observe=N
 
 
 def run_recovery(
-    cluster, primary, baseline_digest, report, state, before, *, observe=None
+    cluster,
+    primary,
+    baseline_digest,
+    report,
+    state,
+    before,
+    *,
+    observe=None,
+    outage=None,
 ):
     api = until(lambda: active_pod(cluster, "api"), "API Pod unavailable")
     api_uid = api["metadata"]["uid"]
+    if outage is not None and observe is not None:
+        observe("before_api_recreation", api=api)
     cluster.run("delete", "pod", api["metadata"]["name"], "--wait=false")
     replacement = until(
         lambda: active_pod(cluster, "api", api_uid), "API replacement absent"
@@ -628,17 +724,21 @@ def run_recovery(
     mlflow = until(lambda: active_pod(cluster, "mlflow"), "MLflow Pod unavailable")
     with forward(cluster, "pod/" + replacement["metadata"]["name"]) as http:
         request(http, "GET", "/health", 200)
-        cluster.run("delete", "pod", mlflow["metadata"]["name"], "--wait=false")
-        request(http, "GET", "/ready", 503, reason="registry_unavailable", seconds=90)
-        request(http, "GET", "/health", 200)
-        request(http, "POST", "/predict", 503, payload=ROW)
-        report["mlflow_outage"] = {
-            "liveness": 200,
-            "prediction": 503,
-            "reason": "registry_unavailable",
-        }
-        if observe is not None:
-            observe("mlflow_outage")
+        if outage is None:
+            cluster.run("delete", "pod", mlflow["metadata"]["name"], "--wait=false")
+        with outage() if outage is not None else nullcontext():
+            request(
+                http, "GET", "/ready", 503, reason="registry_unavailable", seconds=90
+            )
+            request(http, "GET", "/health", 200)
+            request(http, "POST", "/predict", 503, payload=ROW)
+            report["mlflow_outage"] = {
+                "liveness": 200,
+                "prediction": 503,
+                "reason": "registry_unavailable",
+            }
+            if observe is not None:
+                observe("mlflow_outage")
     new_tracking = until(
         lambda: active_pod(cluster, "mlflow", mlflow["metadata"]["uid"]),
         "MLflow replacement absent",

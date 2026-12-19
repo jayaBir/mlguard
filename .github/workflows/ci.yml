@@ -16,6 +16,10 @@ on:
         description: Fail a harmless mandatory check to test delivery blocking
         type: boolean
         default: false
+      integrated_acceptance:
+        description: Run the isolated Phase 9 demonstration and authorize its governed rollback
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -202,7 +206,7 @@ jobs:
   publish:
     name: Deliver verified main image
     needs: gate
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'jayaBir/mlguard' && inputs.publish == true && needs.gate.result == 'success'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'jayaBir/mlguard' && inputs.publish == true && inputs.integrated_acceptance != true && needs.gate.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -235,6 +239,17 @@ jobs:
             .mlguard/ci/pulled-image.json
           include-hidden-files: true
           retention-days: 7
+
+  integrated-acceptance:
+    name: Integrated acceptance
+    needs: gate
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'jayaBir/mlguard' && inputs.integrated_acceptance == true && inputs.publish != true && needs.gate.result == 'success'
+    permissions:
+      contents: read
+      packages: read
+    uses: ./.github/workflows/integrated-demo.yml
+    with:
+      authorize_recovery: true
 
   delivered-staging:
     name: Ephemeral staging by registry digest

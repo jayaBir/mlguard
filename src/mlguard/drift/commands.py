@@ -106,10 +106,19 @@ def add_commands(parsers):
             )
 
 
-def serving_smoke(uri):
+KUBERNETES_SERVING_URI = "http://api.mlguard.svc.cluster.local:8000"
+
+
+def serving_endpoint(uri):
     from mlguard.tracking.client import validate_tracking_uri
 
-    parsed = urlsplit(validate_tracking_uri(uri))
+    if uri == KUBERNETES_SERVING_URI and os.getenv("MLGUARD_TRUST_KUBERNETES") == "1":
+        return uri
+    return validate_tracking_uri(uri)
+
+
+def serving_smoke(uri):
+    parsed = urlsplit(serving_endpoint(uri))
     connection = (HTTPConnection if parsed.scheme == "http" else HTTPSConnection)(
         parsed.hostname, parsed.port, timeout=5
     )

@@ -61,6 +61,11 @@ spec:
         envFrom:
         - configMapRef:
             name: mlguard-settings
+        env:
+        - name: MLGUARD_INCIDENTS
+          value: /state/governance/incidents.sqlite
+        - name: MLGUARD_DRIFT_REPORTS
+          value: /state/training/drift-reports
         resources:
           requests: {cpu: 250m, memory: 384Mi}
           limits: {cpu: "1", memory: 896Mi}
