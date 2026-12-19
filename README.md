@@ -1,8 +1,10 @@
 # mlguard
 Failure-aware ML deployment, governance, observability and reliability platform.
 
-See the [integrated demonstration](docs/integrated_demo.md) for the operational
-walkthrough and hosted Phase 9 evidence. Final project acceptance awaits review.
+All nine demonstration phases were technically accepted on December 19, 2026.
+The [integrated demonstration](docs/integrated_demo.md#final-delivery-and-closure)
+records the hosted verification, immutable release and remaining production
+limitations.
 
 MLGuard is a local-first portfolio project for ML platform engineering. Phase 1
 builds a reproducible baseline with validation before training, a held-out
@@ -19,7 +21,8 @@ prediction API, controlled bootstrap, and local Docker Compose deployment.
 Phases 4 through 7 add Kubernetes, observability, drift and recovery, and local
 Terraform infrastructure. Phase 8 completed [hosted CI, immutable delivery and
 digest-based Kind staging](docs/cicd.md#merged-main-delivery-verification). The
-[roadmap](docs/roadmap.md) tracks the remaining integrated Kubernetes verification.
+[roadmap](docs/roadmap.md) records final acceptance, including the Kubernetes
+observability and recovery criteria verified in Phase 9.
 
 Install the optional Phase 2 dependencies from the pinned constraints file:
 

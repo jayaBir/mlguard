@@ -1,6 +1,6 @@
 # Integrated operational demonstration
 
-Phase 9 ties immutable software delivery to a governed model lifecycle in a disposable Kind cluster. The hosted integrated demonstration passed. Final project acceptance awaits separate approval. The [Phase 8 delivery](https://github.com/jayaBir/mlguard/actions/runs/49854528330/attempts/2) verified the published predecessor, its immutable registry pull and a separate package-read staging deployment.
+Phase 9 ties immutable software delivery to a governed model lifecycle in a disposable Kind cluster. All nine demonstration phases received final technical acceptance on December 19, 2026. The [Phase 8 delivery](https://github.com/jayaBir/mlguard/actions/runs/49854528330/attempts/2) verified the published predecessor, its immutable registry pull and a separate package-read staging deployment.
 
 ## Architecture and operator boundaries
 
@@ -82,7 +82,7 @@ The [first hosted integration attempt](https://github.com/jayaBir/mlguard/action
 | 6. Drift and recovery | Kind verified model-specific windows, sustained drift alert transitions, drift-only advice, separately authorized rollback, incident persistence across Jobs, report export and Pod-local loss on replacement. |
 | 7. Terraform | Previously verified local Docker provisioning and recreation. Phase 9 checks formatting, the locked provider and configuration validation without provisioning. |
 | 8. CI and delivery | Hosted regression, failure-path and feature-branch publication denial, trusted-main immutable delivery and digest-based staging passed. [Phase 8 evidence](cicd.md#merged-main-delivery-verification) |
-| 9. Integrated lifecycle | Hosted exact-commit verification passed. Final approval remains pending. |
+| 9. Integrated lifecycle | Hosted exact-commit verification, merged-main delivery and digest-based Kind staging passed. The project is closed. |
 
 ## Corrected hosted acceptance evidence
 
@@ -92,6 +92,28 @@ The [ordinary PR run](https://github.com/jayaBir/mlguard/actions/runs/5032601838
 - **Serving and monitoring.** The bounded load produced 47 successful batches, one readiness rejection and 94 observations. Serving and MLflow alerts crossed pending, firing and resolution. An unauthorized alias blocked admission and the audited alias was restored. Rollout and undo preserved champion 1, its artifact digest, three tracking runs and 19 governance events. Prometheus retained a historical scrape and recorded a new sample after replacement. Grafana reprovisioned all four dashboards and returned live datasource results.
 - **Drift and authorized recovery.** The reference-like window was normal, the short offline cohort was insufficient, and both shifted windows showed critical feature drift and normal prediction drift with live telemetry. The sustained drift alert went pending, firing and resolved. The drift-only plan returned `COLLECT_LABELS` with the champion and audit unchanged. A separate expiring synthetic performance plan restored version 1 through an operator Job. Separate Jobs read the same incident in its planned, authorized, governance-outcome and resolved states. Serving verification matched the audited rollback and successful inference.
 - **Export and cleanup.** Three completed Pod-local reports were exported and their absence in the replacement Pod was verified. Kind reported removal of `mlguard-ci-20712ebae3a04680`. The [retained artifact](https://github.com/jayaBir/mlguard/actions/runs/50326023100/artifacts/17239779089) contains the sanitized evidence and exported reports. A local copy is under `.mlguard/phase9-hosted/50326023100/`. The drift workload took 63.66 seconds in this run.
+
+## Final delivery and closure
+
+[PR #9](https://github.com/jayaBir/mlguard/pull/9) merged at `8e025af1fae0de848539949dd055d4aba56e45e0`. The full integrated lifecycle ran on `5b86861b9bf5c831de32c73fb44d74a1515c55b2`. Only documentation changed between that revision and the reviewed PR head, `38c9395addf7f6ed7bf468372b488c8c369e1b86`. The later closure documentation commit leaves the published image's embedded source revision unchanged.
+
+The [final PR checks](https://github.com/jayaBir/mlguard/actions/runs/50329377662), [merged-main CI](https://github.com/jayaBir/mlguard/actions/runs/50455241017) and [authorized delivery](https://github.com/jayaBir/mlguard/actions/runs/50455775637) passed. The merge and delivery runs each recorded 191 passing tests with zero skips on Ubuntu Python 3.13.18, Ubuntu Python 3.14.10 and Windows Python 3.13.17. The source, policy, Terraform, Kustomize, monitoring, Compose and Kind checks passed. Delivery used the exact PR merge commit with integrated recovery disabled.
+
+| Release evidence | Value |
+| --- | --- |
+| Published tag | `ghcr.io/jayabir/mlguard:sha-8e025af1fae0de848539949dd055d4aba56e45e0` |
+| Immutable image | `ghcr.io/jayabir/mlguard@sha256:72737a9c67b4a3f2d38c6c1b90fc3ac261993effd896dccf4e889207366c5ddb` |
+| Image configuration ID | `sha256:2879b360f7b060499d4a2d09c678c38947579df3ba5294cc18e061a4b9f6c6f2` |
+| Verified context digest | `eb7b20e57e0b0bb4192fb87c9b857e6cb44b89a4b39bff62365ff8414882ddf0` |
+| Provenance | `verified_committed_source`, branch `main`, `git_dirty: false`, platform `linux/amd64` |
+
+The authenticated digest pull and an independent verification of the anonymous registry manifest bytes agreed on the digest and configuration ID. The package-read staging job matched the configuration ID in the running API and MLflow containers. All three PVCs bound. Pre-bootstrap liveness was HTTP 200 and readiness was HTTP 503. Bootstrap passed all six gates, established champion version 1 and served single and batch inference with reference telemetry. The report confirms cleanup of disposable cluster `mlguard-ci-ee4dc4d144e34af4`.
+
+Both canonical policy fingerprints remained unchanged. Local evidence is retained under `.mlguard/phase9-hosted/50326023100/` and `.mlguard/phase9-closure/`, including the integrated artifact, final PR JUnit reports, and verified delivery and staging records. Hosted artifacts have a seven-day retention period.
+
+### Remaining limitations
+
+Kind uses single-node local-path storage, and MLflow and governance use SQLite. The demonstration establishes local durability and governed recovery behavior within its scope. Production use would require multi-node storage, availability and concurrency testing, stronger service authentication and authorization, and a durable drift report store. Drift reports from an API Pod are lost when it is replaced unless exported. Independent model evaluation requires a held-out cohort with appropriate labels. Clinical validation and production-readiness evidence remain outside the accepted scope.
 
 ## Failure injection and interview walkthrough
 
